@@ -20,17 +20,23 @@ class MarketAsset:
     label: str
     unit: str
     decimals: int = 2
+    is_currency: bool = True
 
 
 DEFAULT_ASSETS: list[MarketAsset] = [
-    MarketAsset(symbol="GC=F", label="Gold", unit="USD/oz", decimals=2),
-    MarketAsset(symbol="BTC-USD", label="Bitcoin", unit="USD", decimals=0),
-    MarketAsset(symbol="^GSPC", label="S&P 500", unit="pts", decimals=2),
-    MarketAsset(symbol="GOOGL", label="Alphabet (GOOGL)", unit="USD", decimals=2),
+    MarketAsset(symbol="GC=F", label="Gold", unit="USD/oz", decimals=2, is_currency=True),
+    MarketAsset(symbol="BTC-USD", label="Bitcoin", unit="USD", decimals=0, is_currency=True),
+    MarketAsset(symbol="^GSPC", label="S&P 500", unit="pts", decimals=2, is_currency=False),
+    MarketAsset(symbol="GOOGL", label="Alphabet (GOOGL)", unit="USD", decimals=2, is_currency=True),
 ]
 
 
-def parse_yahoo_chart(asset: MarketAsset, payload: dict[str, Any]) -> dict[str, Any]:
+def parse_yahoo_chart(
+    asset: MarketAsset,
+    payload: dict[str, Any],
+    *,
+    usd_to_eur: float = 0.92,
+) -> dict[str, Any]:
     result = (payload.get("chart") or {}).get("result") or []
     if not result:
         raise ValueError(f"Empty chart payload for {asset.symbol}")
@@ -69,6 +75,8 @@ def parse_yahoo_chart(asset: MarketAsset, payload: dict[str, Any]) -> dict[str, 
         "label": asset.label,
         "unit": asset.unit,
         "decimals": asset.decimals,
+        "is_currency": asset.is_currency,
+        "usd_to_eur": round(float(usd_to_eur), 6),
         "price": price,
         "change_1d_pct": change_1d_pct,
         "change_30d_pct": change_30d_pct,
@@ -76,6 +84,21 @@ def parse_yahoo_chart(asset: MarketAsset, payload: dict[str, Any]) -> dict[str, 
         "closes": closes,
         "fetched_at": datetime.now(UTC).isoformat(),
     }
+
+
+async def _fetch_usd_to_eur(client: httpx.AsyncClient) -> float:
+    try:
+        resp = await client.get(
+            "https://query1.finance.yahoo.com/v8/finance/chart/EUR=X?range=5d&interval=1d"
+        )
+        resp.raise_for_status()
+        meta = ((resp.json().get("chart") or {}).get("result") or [{}])[0].get("meta") or {}
+        rate = meta.get("regularMarketPrice")
+        if rate and float(rate) > 0:
+            return float(rate)
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        logger.warning("FX rate fetch failed (EUR=X): %s", exc)
+    return 0.92
 
 
 async def fetch_market_snapshots(
@@ -90,6 +113,7 @@ async def fetch_market_snapshots(
         follow_redirects=True,
         headers={"User-Agent": USER_AGENT},
     ) as client:
+        usd_to_eur = await _fetch_usd_to_eur(client)
 
         async def _fetch_one(asset: MarketAsset) -> dict[str, Any] | None:
             encoded = quote(asset.symbol, safe="")
@@ -97,7 +121,7 @@ async def fetch_market_snapshots(
             try:
                 resp = await client.get(url)
                 resp.raise_for_status()
-                return parse_yahoo_chart(asset, resp.json())
+                return parse_yahoo_chart(asset, resp.json(), usd_to_eur=usd_to_eur)
             except (httpx.HTTPError, ValueError, KeyError) as exc:
                 logger.warning("Market fetch failed for %s: %s", asset.symbol, exc)
                 return None

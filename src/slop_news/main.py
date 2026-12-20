@@ -116,6 +116,7 @@ def create_app(
                 "category_counts": category_counts,
                 "is_running": pipeline.is_running,
                 "llm_configured": cfg.llm_configured,
+                "digest_language": cfg.digest_language,
                 "schedule_info": f"{cfg.schedule_time} ({cfg.timezone})" if cfg.schedule_enabled else "Manual only",
             },
         )
@@ -193,9 +194,12 @@ def create_app(
         )
 
     @app.post("/run")
-    async def trigger_run_web(background_tasks: BackgroundTasks) -> RedirectResponse:
+    async def trigger_run_web(
+        background_tasks: BackgroundTasks,
+        language: str = Form(default=""),
+    ) -> RedirectResponse:
         if not pipeline.is_running:
-            background_tasks.add_task(pipeline.run, "manual")
+            background_tasks.add_task(pipeline.run, "manual", language or None)
         return RedirectResponse(url="/runs", status_code=303)
 
     # ---------------- JSON API ----------------
@@ -235,13 +239,16 @@ def create_app(
         return [s.__dict__ for s in sources]
 
     @app.post("/api/run")
-    async def api_trigger_run(wait: bool = Query(default=False)) -> JSONResponse:
+    async def api_trigger_run(
+        wait: bool = Query(default=False),
+        language: str | None = Query(default=None),
+    ) -> JSONResponse:
         if pipeline.is_running:
             return JSONResponse({"status": "already_running"}, status_code=202)
         if wait:
-            result = await pipeline.run(trigger="api")
+            result = await pipeline.run(trigger="api", language=language)
             return JSONResponse(result, status_code=200)
-        asyncio.create_task(pipeline.run(trigger="api"))
+        asyncio.create_task(pipeline.run(trigger="api", language=language))
         return JSONResponse({"status": "started"}, status_code=202)
 
     @app.get("/api/runs")

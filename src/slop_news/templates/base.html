@@ -42,7 +42,15 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <form action="/run" method="post">
+        <form action="/run" method="post" class="flex items-center gap-1.5">
+          <select
+            name="language"
+            title="Edition language"
+            class="px-2 py-1.5 text-xs rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+          >
+            <option value="en" {% if (digest_language|default('en')) == 'en' %}selected{% endif %}>EN</option>
+            <option value="de" {% if (digest_language|default('en')) == 'de' %}selected{% endif %}>DE</option>
+          </select>
           <button
             type="submit"
             {% if is_running %}disabled{% endif %}

@@ -90,6 +90,8 @@ CREATE TABLE IF NOT EXISTS market_snapshots (
     label TEXT NOT NULL,
     unit TEXT NOT NULL,
     decimals INTEGER NOT NULL DEFAULT 2,
+    is_currency INTEGER NOT NULL DEFAULT 1,
+    usd_to_eur REAL NOT NULL DEFAULT 0.92,
     price REAL NOT NULL,
     change_1d_pct REAL NOT NULL DEFAULT 0.0,
     change_30d_pct REAL NOT NULL DEFAULT 0.0,
@@ -125,6 +127,19 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self.path) as db:
             await db.executescript(SCHEMA_SQL)
+            # Lightweight idempotent column migrations for existing DBs
+            cols = {
+                r[1]
+                for r in await db.execute_fetchall("PRAGMA table_info(market_snapshots)")
+            }
+            if "is_currency" not in cols:
+                await db.execute(
+                    "ALTER TABLE market_snapshots ADD COLUMN is_currency INTEGER NOT NULL DEFAULT 1"
+                )
+            if "usd_to_eur" not in cols:
+                await db.execute(
+                    "ALTER TABLE market_snapshots ADD COLUMN usd_to_eur REAL NOT NULL DEFAULT 0.92"
+                )
             await db.commit()
 
     async def seed_sources(self, seeds: list[SourceSeed]) -> int:
@@ -422,13 +437,15 @@ class Database:
                 await db.execute(
                     """
                     INSERT INTO market_snapshots
-                        (symbol, label, unit, decimals, price, change_1d_pct, change_30d_pct,
-                         dates_json, closes_json, fetched_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (symbol, label, unit, decimals, is_currency, usd_to_eur,
+                         price, change_1d_pct, change_30d_pct, dates_json, closes_json, fetched_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(symbol) DO UPDATE SET
                         label = excluded.label,
                         unit = excluded.unit,
                         decimals = excluded.decimals,
+                        is_currency = excluded.is_currency,
+                        usd_to_eur = excluded.usd_to_eur,
                         price = excluded.price,
                         change_1d_pct = excluded.change_1d_pct,
                         change_30d_pct = excluded.change_30d_pct,
@@ -441,6 +458,8 @@ class Database:
                         snap["label"],
                         snap["unit"],
                         int(snap.get("decimals", 2)),
+                        int(bool(snap.get("is_currency", True))),
+                        float(snap.get("usd_to_eur", 0.92)),
                         float(snap["price"]),
                         float(snap.get("change_1d_pct", 0.0)),
                         float(snap.get("change_30d_pct", 0.0)),
@@ -459,6 +478,7 @@ class Database:
         items: list[dict[str, Any]] = []
         for r in rows:
             d = dict(r)
+            d["is_currency"] = bool(d.get("is_currency", 1))
             d["dates"] = json.loads(d.pop("dates_json") or "[]")
             d["closes"] = json.loads(d.pop("closes_json") or "[]")
             items.append(d)
