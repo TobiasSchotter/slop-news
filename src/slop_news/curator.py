@@ -53,6 +53,10 @@ class NewsCurator:
     def __init__(self, settings: Settings, client: AsyncOpenAI | None = None) -> None:
         self.settings = settings
         self._client = client
+        self.usage: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+    def reset_usage(self) -> None:
+        self.usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
 
     def _get_client(self) -> AsyncOpenAI:
         if self._client is None:
@@ -63,7 +67,11 @@ class NewsCurator:
             )
         return self._client
 
-    async def _chat_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+    async def _chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> dict[str, Any]:
         client = self._get_client()
         kwargs: dict[str, Any] = {
             "model": self.settings.llm_model,
@@ -82,7 +90,15 @@ class NewsCurator:
             # Some OpenAI-compatible endpoints reject response_format; retry cleanly without it.
             resp = await client.chat.completions.create(**kwargs)
 
-        content = resp.choices[0].message.content or "{}"
+        usage = getattr(resp, "usage", None)
+        if usage is not None:
+            self.usage["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
+            self.usage["completion_tokens"] += int(getattr(usage, "completion_tokens", 0) or 0)
+            self.usage["total_tokens"] += int(getattr(usage, "total_tokens", 0) or 0)
+
+        content = (resp.choices[0].message.content or "").strip()
+        if not content:
+            raise ValueError(f"Empty LLM content (finish_reason={resp.choices[0].finish_reason})")
         return extract_json_payload(content)
 
     async def curate_category(
@@ -93,7 +109,7 @@ class NewsCurator:
         if not raw_items:
             return []
 
-        candidates = raw_items[:40]
+        candidates = raw_items[:20]
         if not self.settings.llm_configured and self._client is None:
             return self._fallback_curate(candidates)
 
@@ -118,7 +134,7 @@ class NewsCurator:
                 "index": idx,
                 "source": item["source_name"],
                 "title": item["original_title"],
-                "snippet": item.get("raw_summary", "")[:320],
+                "snippet": item.get("raw_summary", "")[:180],
             }
             for idx, item in enumerate(candidates)
         ]

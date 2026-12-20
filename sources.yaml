@@ -2,24 +2,128 @@
 # You can also toggle or add sources directly from the web UI (/sources).
 
 categories:
-  ai_software:
-    label: "AI & Software"
-    description: "AI models, developer tools, open-source releases, software engineering, and infrastructure."
-    focus_prompt: "Prioritize concrete model/tool releases, engineering deep dives, open-source launches, and security advisories. Deprioritize generic AI hype, funding fluff, and listicles."
+  germany:
+    label: "Germany"
+    description: "High-trust national politics, economy, law, and society news from Germany."
+    focus_prompt: "Select only genuinely important German national, policy, economic, and societal news from established journalism. Strictly exclude tabloid/boulevard fluff, celebrity gossip, unverified rumors, outrage clickbait, and promotional spam. Keep facts neutral and verifiable."
   investment:
     label: "Investment & Markets"
     description: "Equities, ETFs, macroeconomics, central banks, earnings, and personal finance news."
     focus_prompt: "Prioritize macro policy shifts (ECB/Fed), notable earnings, ETF/index trends, and real economic data. Strip doom-mongering and clickbait stock picks."
+  crypto:
+    label: "Crypto"
+    description: "Bitcoin, Ethereum, regulation, institutional flows, protocol upgrades, and security incidents."
+    focus_prompt: "Prioritize Bitcoin/Ethereum macro, regulation (MiCA/SEC), institutional ETF flows, major protocol upgrades, and security exploits. Strictly exclude memecoin shills, '100x soon' price-prediction spam, and sponsored press releases."
+  ai_software:
+    label: "AI & Software"
+    description: "AI models, developer tools, open-source releases, software engineering, and infrastructure."
+    focus_prompt: "Prioritize concrete model/tool releases, engineering deep dives, open-source launches, and security advisories. Deprioritize generic AI hype, funding fluff, and listicles."
   bikes:
     label: "Road & Gravel Bikes"
     description: "New road bike, gravel bike, groupset, wheelset, and cycling tech releases."
     focus_prompt: "Strongly prioritize NEW road bike, gravel bike, frame, groupset, tire, and cycling tech releases/first rides. Strongly deprioritize pro race recaps, doping drama, and minor race spoilers."
+    lookback_hours: 168
   hetzner:
     label: "Hetzner"
     description: "Hetzner Cloud, dedicated servers, Inference API, status incidents, SDK/CLI releases, and community news."
     focus_prompt: "Prioritize new Hetzner products/regions/pricing, Inference/Cloud updates, major outages/incidents, and notable community discussions."
+    lookback_hours: 168
 
 sources:
+  # --- Germany (Verified High-Trust Editorial Sources) ---
+  - name: "Tagesschau Inland"
+    category: "germany"
+    kind: "rss"
+    url: "https://www.tagesschau.de/inland/index~rss2.xml"
+    max_items: 15
+    enabled: true
+
+  - name: "Deutschlandfunk"
+    category: "germany"
+    kind: "rss"
+    url: "https://www.deutschlandfunk.de/nachrichten-100.rss"
+    max_items: 15
+    enabled: true
+
+  - name: "ZEIT ONLINE"
+    category: "germany"
+    kind: "rss"
+    url: "https://newsfeed.zeit.de/index"
+    max_items: 15
+    enabled: true
+
+  - name: "Süddeutsche Zeitung Topthemen"
+    category: "germany"
+    kind: "rss"
+    url: "https://rss.sueddeutsche.de/rss/Topthemen"
+    max_items: 15
+    enabled: true
+
+  - name: "FAZ Politik"
+    category: "germany"
+    kind: "rss"
+    url: "https://www.faz.net/rss/aktuell/politik/"
+    max_items: 15
+    enabled: true
+
+  # --- Investment & Markets ---
+  - name: "Handelsblatt Finanzen"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.handelsblatt.com/contentexport/feed/finanzen"
+    max_items: 15
+    enabled: true
+
+  - name: "FAZ Finanzen"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.faz.net/rss/aktuell/finanzen/"
+    max_items: 15
+    enabled: true
+
+  - name: "Tagesschau Wirtschaft"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.tagesschau.de/wirtschaft/index~rss2.xml"
+    max_items: 12
+    enabled: true
+
+  - name: "Finanzen.net"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.finanzen.net/rss/news"
+    max_items: 15
+    enabled: true
+
+  - name: "MarketWatch Top Stories"
+    category: "investment"
+    kind: "rss"
+    url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+    max_items: 15
+    enabled: true
+
+  # --- Crypto ---
+  - name: "The Block"
+    category: "crypto"
+    kind: "rss"
+    url: "https://www.theblock.co/rss.xml"
+    max_items: 15
+    enabled: true
+
+  - name: "Decrypt"
+    category: "crypto"
+    kind: "rss"
+    url: "https://decrypt.co/feed"
+    max_items: 15
+    enabled: true
+
+  - name: "BTC-ECHO (DE)"
+    category: "crypto"
+    kind: "rss"
+    url: "https://www.btc-echo.de/feed/"
+    max_items: 15
+    enabled: true
+
   # --- AI & Software ---
   - name: "Hacker News Top"
     category: "ai_software"
@@ -75,42 +179,6 @@ sources:
     kind: "rss"
     url: "https://feeds.arstechnica.com/arstechnica/technology-lab"
     max_items: 10
-    enabled: true
-
-  # --- Investment & Markets ---
-  - name: "Handelsblatt Finanzen"
-    category: "investment"
-    kind: "rss"
-    url: "https://www.handelsblatt.com/contentexport/feed/finanzen"
-    max_items: 15
-    enabled: true
-
-  - name: "FAZ Finanzen"
-    category: "investment"
-    kind: "rss"
-    url: "https://www.faz.net/rss/aktuell/finanzen/"
-    max_items: 15
-    enabled: true
-
-  - name: "Tagesschau Wirtschaft"
-    category: "investment"
-    kind: "rss"
-    url: "https://www.tagesschau.de/wirtschaft/index~rss2.xml"
-    max_items: 12
-    enabled: true
-
-  - name: "Finanzen.net"
-    category: "investment"
-    kind: "rss"
-    url: "https://www.finanzen.net/rss/news"
-    max_items: 15
-    enabled: true
-
-  - name: "MarketWatch Top Stories"
-    category: "investment"
-    kind: "rss"
-    url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
-    max_items: 15
     enabled: true
 
   # --- Road & Gravel Bikes ---

@@ -84,6 +84,19 @@ CREATE TABLE IF NOT EXISTS runs (
     stats_json TEXT NOT NULL DEFAULT '{}',
     error TEXT
 );
+
+CREATE TABLE IF NOT EXISTS market_snapshots (
+    symbol TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    decimals INTEGER NOT NULL DEFAULT 2,
+    price REAL NOT NULL,
+    change_1d_pct REAL NOT NULL DEFAULT 0.0,
+    change_30d_pct REAL NOT NULL DEFAULT 0.0,
+    dates_json TEXT NOT NULL DEFAULT '[]',
+    closes_json TEXT NOT NULL DEFAULT '[]',
+    fetched_at TEXT NOT NULL
+);
 """
 
 
@@ -400,3 +413,56 @@ class Database:
             d["stats"] = json.loads(d.pop("stats_json") or "{}")
             out.append(d)
         return out
+
+    async def save_market_snapshots(self, snapshots: list[dict[str, Any]]) -> int:
+        if not snapshots:
+            return 0
+        async with aiosqlite.connect(self.path) as db:
+            for snap in snapshots:
+                await db.execute(
+                    """
+                    INSERT INTO market_snapshots
+                        (symbol, label, unit, decimals, price, change_1d_pct, change_30d_pct,
+                         dates_json, closes_json, fetched_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(symbol) DO UPDATE SET
+                        label = excluded.label,
+                        unit = excluded.unit,
+                        decimals = excluded.decimals,
+                        price = excluded.price,
+                        change_1d_pct = excluded.change_1d_pct,
+                        change_30d_pct = excluded.change_30d_pct,
+                        dates_json = excluded.dates_json,
+                        closes_json = excluded.closes_json,
+                        fetched_at = excluded.fetched_at
+                    """,
+                    (
+                        snap["symbol"],
+                        snap["label"],
+                        snap["unit"],
+                        int(snap.get("decimals", 2)),
+                        float(snap["price"]),
+                        float(snap.get("change_1d_pct", 0.0)),
+                        float(snap.get("change_30d_pct", 0.0)),
+                        json.dumps(snap.get("dates", [])),
+                        json.dumps(snap.get("closes", [])),
+                        snap.get("fetched_at") or utc_now_iso(),
+                    ),
+                )
+            await db.commit()
+        return len(snapshots)
+
+    async def list_market_snapshots(self, symbol_order: list[str] | None = None) -> list[dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            rows = await db.execute_fetchall("SELECT * FROM market_snapshots")
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            d["dates"] = json.loads(d.pop("dates_json") or "[]")
+            d["closes"] = json.loads(d.pop("closes_json") or "[]")
+            items.append(d)
+        if symbol_order:
+            order_map = {sym: idx for idx, sym in enumerate(symbol_order)}
+            items.sort(key=lambda x: order_map.get(x["symbol"], 999))
+        return items

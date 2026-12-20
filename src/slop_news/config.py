@@ -45,6 +45,7 @@ class CategoryConfig(BaseModel):
     label: str
     description: str = ""
     focus_prompt: str = ""
+    lookback_hours: int | None = None
 
 
 class SourceSeed(BaseModel):

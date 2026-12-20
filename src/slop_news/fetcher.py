@@ -184,9 +184,11 @@ async def fetch_all_sources(
     sources: list[SourceRecord],
     *,
     lookback_hours: int = 36,
+    category_lookback: dict[str, int] | None = None,
     timeout_seconds: float = 12.0,
 ) -> tuple[list[dict[str, Any]], dict[int, str | None]]:
-    cutoff = datetime.now(UTC) - timedelta(hours=lookback_hours)
+    now_utc = datetime.now(UTC)
+    lookback_map = category_lookback or {}
     sem = asyncio.Semaphore(8)
     status_by_source: dict[int, str | None] = {}
     collected: list[dict[str, Any]] = []
@@ -220,7 +222,8 @@ async def fetch_all_sources(
             if pub:
                 try:
                     dt = datetime.fromisoformat(pub)
-                    if dt < cutoff:
+                    hours = lookback_map.get(item["category"], lookback_hours)
+                    if dt < (now_utc - timedelta(hours=hours)):
                         continue
                 except ValueError:
                     pass

@@ -14,6 +14,7 @@ from slop_news.curator import NewsCurator, extract_json_payload
 from slop_news.db import Database, SourceRecord
 from slop_news.fetcher import canonicalize_url, deduplicate_items, fetch_rss_source
 from slop_news.main import create_app
+from slop_news.markets import MarketAsset, parse_yahoo_chart
 from slop_news.pipeline import BriefingPipeline
 
 
@@ -161,7 +162,7 @@ async def test_db_and_pipeline_fallback(tmp_path: Path, monkeypatch: pytest.Monk
         ]
     )
 
-    async def fake_fetch(sources, lookback_hours=36):
+    async def fake_fetch(sources, lookback_hours=36, category_lookback=None):
         return (
             [
                 {
@@ -179,6 +180,7 @@ async def test_db_and_pipeline_fallback(tmp_path: Path, monkeypatch: pytest.Monk
         )
 
     monkeypatch.setattr("slop_news.pipeline.fetch_all_sources", fake_fetch)
+    monkeypatch.setattr("slop_news.pipeline.fetch_market_snapshots", AsyncMock(return_value=[]))
 
     settings = Settings(DATABASE_PATH=tmp_path / "slop.db", SCHEDULE_ENABLED=False)
     pipeline = BriefingPipeline(
@@ -246,3 +248,24 @@ sources:
 
         api_sources = client.get("/api/sources").json()
         assert len(api_sources) == 2
+
+
+def test_parse_yahoo_chart_computes_changes() -> None:
+    asset = MarketAsset(symbol="GOOGL", label="Alphabet (GOOGL)", unit="USD", decimals=2)
+    payload = {
+        "chart": {
+            "result": [
+                {
+                    "meta": {"regularMarketPrice": 220.0},
+                    "timestamp": [1734000000, 1734086400, 1734172800],
+                    "indicators": {"quote": [{"close": [200.0, 210.0, 220.0]}]},
+                }
+            ]
+        }
+    }
+    snap = parse_yahoo_chart(asset, payload)
+    assert snap["price"] == 220.0
+    assert snap["change_30d_pct"] == 10.0
+    assert snap["change_1d_pct"] == 4.76
+    assert len(snap["dates"]) == 3
+    assert snap["closes"] == [200.0, 210.0, 220.0]

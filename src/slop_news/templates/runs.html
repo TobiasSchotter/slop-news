@@ -52,6 +52,10 @@
           {% elif r.stats %}
             {{ r.stats.get('raw_fetched', 0) }} fetched → {{ r.stats.get('selected', 0) }} curated
             ({{ r.stats.get('sources_checked', 0) }} sources, {{ r.stats.get('sources_failed', 0) }} failed)
+            {% if r.stats.get('total_tokens') %}
+              · <span class="font-mono">{{ "{:,}".format(r.stats.get('total_tokens', 0)) }} tok</span>
+              ({{ "{:,}".format(r.stats.get('prompt_tokens', 0)) }} in / {{ "{:,}".format(r.stats.get('completion_tokens', 0)) }} out)
+            {% endif %}
           {% else %}
             —
           {% endif %}

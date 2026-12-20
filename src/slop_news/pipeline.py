@@ -13,6 +13,7 @@ from slop_news.config import CategoryConfig, Settings
 from slop_news.curator import NewsCurator
 from slop_news.db import Database
 from slop_news.fetcher import fetch_all_sources
+from slop_news.markets import fetch_market_snapshots
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +44,22 @@ class BriefingPipeline:
         async with self._lock:
             run_id = await self.db.start_run(trigger)
             try:
+                self.curator.reset_usage()
                 sources = await self.db.list_sources(enabled_only=True)
-                fetched_items, status_by_source = await fetch_all_sources(
-                    sources,
-                    lookback_hours=self.settings.lookback_hours,
+                category_lookback = {
+                    slug: cfg.lookback_hours
+                    for slug, cfg in self.categories.items()
+                    if cfg.lookback_hours is not None
+                }
+                (fetched_items, status_by_source), market_snaps = await asyncio.gather(
+                    fetch_all_sources(
+                        sources,
+                        lookback_hours=self.settings.lookback_hours,
+                        category_lookback=category_lookback,
+                    ),
+                    fetch_market_snapshots(),
                 )
+                await self.db.save_market_snapshots(market_snaps)
                 for src_id, err in status_by_source.items():
                     await self.db.update_source_fetch_status(src_id, err)
 
@@ -86,7 +98,11 @@ class BriefingPipeline:
                     "raw_fetched": len(fetched_items),
                     "raw_new": inserted_raw,
                     "selected": len(curated_items),
+                    "markets_updated": len(market_snaps),
                     "model_used": model_used,
+                    "prompt_tokens": self.curator.usage["prompt_tokens"],
+                    "completion_tokens": self.curator.usage["completion_tokens"],
+                    "total_tokens": self.curator.usage["total_tokens"],
                 }
 
                 await self.db.finish_run(run_id, status="ok", digest_id=digest_id, stats=stats)

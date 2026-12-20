@@ -7,6 +7,59 @@
 </div>
 {% endif %}
 
+<!-- Daily Markets Snapshot (0 LLM tokens) -->
+<section class="mb-8">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <div class="flex items-baseline gap-2">
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400">
+        Markets · 30-Day Trend
+      </h2>
+      {% if markets %}
+      <span class="text-xs text-stone-400">Updated {{ markets[0].fetched_at[:16].replace('T', ' ') }} UTC</span>
+      {% endif %}
+    </div>
+    <form action="/markets/refresh" method="post">
+      <button type="submit" class="text-xs px-2.5 py-1 rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300">
+        Refresh prices
+      </button>
+    </form>
+  </div>
+
+  {% if markets %}
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+    {% for m in markets %}
+    {% set up = m.change_1d_pct >= 0 %}
+    <div class="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
+      <div class="flex items-start justify-between gap-2 mb-1">
+        <div>
+          <div class="text-xs font-medium text-stone-500 dark:text-stone-400">{{ m.label }}</div>
+          <div class="text-xl font-bold tracking-tight tabular-nums">
+            {% if m.unit.startswith('USD') %}${% endif %}{{ "{:,.{}f}".format(m.price, m.decimals) }}
+          </div>
+        </div>
+        <span class="text-xs font-semibold px-2 py-0.5 rounded tabular-nums {% if up %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300{% endif %}">
+          {% if up %}+{% endif %}{{ "%.2f"|format(m.change_1d_pct) }}% 1d
+        </span>
+      </div>
+      <div class="text-[11px] text-stone-400 mb-2 tabular-nums">
+        {{ m.unit }} · 30d:
+        <span class="{% if m.change_30d_pct >= 0 %}text-emerald-700 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">
+          {% if m.change_30d_pct >= 0 %}+{% endif %}{{ "%.2f"|format(m.change_30d_pct) }}%
+        </span>
+      </div>
+      <div class="h-20">
+        <canvas id="mkt-chart-{{ loop.index0 }}"></canvas>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="p-4 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-xs text-stone-500">
+    No market prices cached yet — click <strong>Refresh prices</strong> above to load Gold, Bitcoin, S&amp;P 500, and Alphabet charts.
+  </div>
+  {% endif %}
+</section>
+
 {% if not digest %}
   <div class="text-center py-20 border border-dashed border-stone-300 dark:border-stone-700 rounded-xl bg-white/60 dark:bg-stone-900/40">
     <h1 class="font-serif text-3xl font-bold mb-3">No briefing generated yet</h1>
@@ -161,10 +214,56 @@
   </div>
 {% endif %}
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script>
   function toggleAllSlop(show) {
     document.querySelectorAll('.slop-original').forEach(el => {
       el.classList.toggle('hidden', !show);
+    });
+  }
+
+  const marketsData = {{ markets | tojson }};
+  if (Array.isArray(marketsData) && window.Chart) {
+    marketsData.forEach((m, idx) => {
+      const canvas = document.getElementById('mkt-chart-' + idx);
+      if (!canvas || !m.closes || !m.closes.length) return;
+      const up = m.change_30d_pct >= 0;
+      const lineColor = up ? '#059669' : '#dc2626';
+      const fillColor = up ? 'rgba(5, 150, 105, 0.12)' : 'rgba(220, 38, 38, 0.12)';
+      new Chart(canvas, {
+        type: 'line',
+        data: {
+          labels: m.dates,
+          datasets: [{
+            data: m.closes,
+            borderColor: lineColor,
+            backgroundColor: fillColor,
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              displayColors: false,
+              callbacks: {
+                label: ctx => (m.unit.startsWith('USD') ? '$' : '') + Number(ctx.parsed.y).toLocaleString()
+              }
+            }
+          },
+          scales: {
+            x: { display: false },
+            y: { display: false }
+          }
+        }
+      });
     });
   }
 </script>

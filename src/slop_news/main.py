@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 from slop_news.config import CategoryConfig, Settings, load_sources_manifest
 from slop_news.db import Database
+from slop_news.markets import DEFAULT_ASSETS, fetch_market_snapshots
 from slop_news.pipeline import BriefingPipeline
 
 logging.basicConfig(
@@ -88,6 +89,7 @@ def create_app(
     ) -> HTMLResponse:
         digests = await db.list_digests(limit=30)
         digest = await db.get_digest(digest_id)
+        markets = await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS])
         categories = _category_order()
 
         grouped_items: dict[str, list[dict[str, Any]]] = {}
@@ -106,6 +108,7 @@ def create_app(
                 "active_nav": "briefing",
                 "digest": digest,
                 "digests": digests,
+                "markets": markets,
                 "categories": categories,
                 "categories_map": manifest.categories,
                 "selected_category": category,
@@ -116,6 +119,12 @@ def create_app(
                 "schedule_info": f"{cfg.schedule_time} ({cfg.timezone})" if cfg.schedule_enabled else "Manual only",
             },
         )
+
+    @app.post("/markets/refresh")
+    async def refresh_markets_web() -> RedirectResponse:
+        snaps = await fetch_market_snapshots()
+        await db.save_market_snapshots(snaps)
+        return RedirectResponse(url="/", status_code=303)
 
     @app.get("/sources", response_class=HTMLResponse)
     async def sources_page(request: Request) -> HTMLResponse:
@@ -238,6 +247,16 @@ def create_app(
     @app.get("/api/runs")
     async def api_list_runs() -> list[dict[str, Any]]:
         return await db.list_runs(limit=25)
+
+    @app.get("/api/markets")
+    async def api_markets() -> list[dict[str, Any]]:
+        return await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS])
+
+    @app.post("/api/markets/refresh")
+    async def api_refresh_markets() -> list[dict[str, Any]]:
+        snaps = await fetch_market_snapshots()
+        await db.save_market_snapshots(snaps)
+        return await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS])
 
     return app
 
