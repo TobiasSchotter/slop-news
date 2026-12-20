@@ -1,0 +1,31 @@
+services:
+  slop-news:
+    build: .
+    container_name: slop-news
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_MODEL: "${LLM_MODEL:-glm-4-flash}"
+      DIGEST_LANGUAGE: "${DIGEST_LANGUAGE:-en}"
+      MAX_ITEMS_PER_CATEGORY: "${MAX_ITEMS_PER_CATEGORY:-8}"
+      LOOKBACK_HOURS: "${LOOKBACK_HOURS:-36}"
+      SCHEDULE_ENABLED: "${SCHEDULE_ENABLED:-true}"
+      SCHEDULE_TIME: "${SCHEDULE_TIME:-06:30}"
+      TIMEZONE: "${TIMEZONE:-Europe/Berlin}"
+      DATABASE_PATH: "/app/data/slop_news.db"
+      SOURCES_FILE: "/app/sources.yaml"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-}"
+    volumes:
+      - slop_news_data:/app/data
+      - ./sources.yaml:/app/sources.yaml:ro
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  slop_news_data:

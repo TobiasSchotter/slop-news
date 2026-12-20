@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import uvicorn
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from slop_news.config import CategoryConfig, Settings, load_sources_manifest
+from slop_news.db import Database
+from slop_news.pipeline import BriefingPipeline
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    enable_scheduler: bool | None = None,
+) -> FastAPI:
+    cfg = settings or Settings()
+    manifest = load_sources_manifest(cfg.sources_file)
+    db = Database(cfg.database_path)
+    pipeline = BriefingPipeline(settings=cfg, db=db, categories=manifest.categories)
+    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+    should_schedule = cfg.schedule_enabled if enable_scheduler is None else enable_scheduler
+    scheduler: AsyncIOScheduler | None = None
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        nonlocal scheduler
+        await db.init()
+        seeded = await db.seed_sources(manifest.sources)
+        logger.info("Database ready at %s (seeded %d new sources)", cfg.database_path, seeded)
+
+        if should_schedule:
+            try:
+                hour_str, minute_str = cfg.schedule_time.split(":", 1)
+                scheduler = AsyncIOScheduler(timezone=ZoneInfo(cfg.timezone))
+                scheduler.add_job(
+                    pipeline.run,
+                    CronTrigger(hour=int(hour_str), minute=int(minute_str)),
+                    kwargs={"trigger": "schedule"},
+                    id="daily_briefing",
+                    replace_existing=True,
+                )
+                scheduler.start()
+                logger.info("Scheduled daily briefing at %s (%s)", cfg.schedule_time, cfg.timezone)
+            except (ValueError, KeyError) as exc:
+                logger.warning("Failed to configure scheduler (%s); manual runs still work", exc)
+
+        yield
+
+        if scheduler and scheduler.running:
+            scheduler.shutdown(wait=False)
+
+    app = FastAPI(title="Slop News", version="0.1.0", lifespan=lifespan)
+    app.state.settings = cfg
+    app.state.db = db
+    app.state.pipeline = pipeline
+    app.state.categories = manifest.categories
+
+    def _category_order() -> list[CategoryConfig]:
+        return list(manifest.categories.values())
+
+    # ---------------- Web UI ----------------
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index(
+        request: Request,
+        digest_id: int | None = Query(default=None),
+        category: str = Query(default="all"),
+    ) -> HTMLResponse:
+        digests = await db.list_digests(limit=30)
+        digest = await db.get_digest(digest_id)
+        categories = _category_order()
+
+        grouped_items: dict[str, list[dict[str, Any]]] = {}
+        category_counts: dict[str, int] = {}
+        if digest:
+            for item in digest["items"]:
+                cat = item["category"]
+                category_counts[cat] = category_counts.get(cat, 0) + 1
+                if category == "all" or cat == category:
+                    grouped_items.setdefault(cat, []).append(item)
+
+        return templates.TemplateResponse(
+            request=request,
+            name="index.html",
+            context={
+                "active_nav": "briefing",
+                "digest": digest,
+                "digests": digests,
+                "categories": categories,
+                "categories_map": manifest.categories,
+                "selected_category": category,
+                "grouped_items": grouped_items,
+                "category_counts": category_counts,
+                "is_running": pipeline.is_running,
+                "llm_configured": cfg.llm_configured,
+                "schedule_info": f"{cfg.schedule_time} ({cfg.timezone})" if cfg.schedule_enabled else "Manual only",
+            },
+        )
+
+    @app.get("/sources", response_class=HTMLResponse)
+    async def sources_page(request: Request) -> HTMLResponse:
+        sources = await db.list_sources(enabled_only=False)
+        return templates.TemplateResponse(
+            request=request,
+            name="sources.html",
+            context={
+                "active_nav": "sources",
+                "sources": sources,
+                "categories": _category_order(),
+                "categories_map": manifest.categories,
+                "is_running": pipeline.is_running,
+            },
+        )
+
+    @app.post("/sources/add")
+    async def add_source_form(
+        name: str = Form(...),
+        category: str = Form(...),
+        kind: str = Form("rss"),
+        url: str = Form(...),
+        max_items: int = Form(15),
+    ) -> RedirectResponse:
+        if kind not in {"rss", "hn_top", "hn_search"}:
+            raise HTTPException(status_code=400, detail="Invalid source kind")
+        try:
+            await db.add_source(
+                name=name,
+                category=category,
+                kind=kind,
+                url=url,
+                max_items=max(1, min(max_items, 50)),
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not add source: {exc}") from exc
+        return RedirectResponse(url="/sources", status_code=303)
+
+    @app.post("/sources/{source_id}/toggle")
+    async def toggle_source_form(source_id: int) -> RedirectResponse:
+        state = await db.toggle_source(source_id)
+        if state is None:
+            raise HTTPException(status_code=404, detail="Source not found")
+        return RedirectResponse(url="/sources", status_code=303)
+
+    @app.post("/sources/{source_id}/delete")
+    async def delete_source_form(source_id: int) -> RedirectResponse:
+        ok = await db.delete_source(source_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Source not found")
+        return RedirectResponse(url="/sources", status_code=303)
+
+    @app.get("/runs", response_class=HTMLResponse)
+    async def runs_page(request: Request) -> HTMLResponse:
+        runs = await db.list_runs(limit=25)
+        return templates.TemplateResponse(
+            request=request,
+            name="runs.html",
+            context={
+                "active_nav": "runs",
+                "runs": runs,
+                "is_running": pipeline.is_running,
+                "llm_configured": cfg.llm_configured,
+                "llm_model": cfg.llm_model,
+            },
+        )
+
+    @app.post("/run")
+    async def trigger_run_web(background_tasks: BackgroundTasks) -> RedirectResponse:
+        if not pipeline.is_running:
+            background_tasks.add_task(pipeline.run, "manual")
+        return RedirectResponse(url="/runs", status_code=303)
+
+    # ---------------- JSON API ----------------
+
+    @app.get("/api/health")
+    async def api_health() -> dict[str, Any]:
+        sources = await db.list_sources(enabled_only=True)
+        return {
+            "status": "ok",
+            "llm_configured": cfg.llm_configured,
+            "model": cfg.llm_model,
+            "enabled_sources": len(sources),
+            "is_running": pipeline.is_running,
+        }
+
+    @app.get("/api/digests")
+    async def api_list_digests() -> list[dict[str, Any]]:
+        return await db.list_digests(limit=30)
+
+    @app.get("/api/digests/latest")
+    async def api_latest_digest() -> dict[str, Any]:
+        digest = await db.get_digest(None)
+        if not digest:
+            raise HTTPException(status_code=404, detail="No digests generated yet")
+        return digest
+
+    @app.get("/api/digests/{digest_id}")
+    async def api_get_digest(digest_id: int) -> dict[str, Any]:
+        digest = await db.get_digest(digest_id)
+        if not digest:
+            raise HTTPException(status_code=404, detail="Digest not found")
+        return digest
+
+    @app.get("/api/sources")
+    async def api_list_sources() -> list[dict[str, Any]]:
+        sources = await db.list_sources(enabled_only=False)
+        return [s.__dict__ for s in sources]
+
+    @app.post("/api/run")
+    async def api_trigger_run(wait: bool = Query(default=False)) -> JSONResponse:
+        if pipeline.is_running:
+            return JSONResponse({"status": "already_running"}, status_code=202)
+        if wait:
+            result = await pipeline.run(trigger="api")
+            return JSONResponse(result, status_code=200)
+        asyncio.create_task(pipeline.run(trigger="api"))
+        return JSONResponse({"status": "started"}, status_code=202)
+
+    @app.get("/api/runs")
+    async def api_list_runs() -> list[dict[str, Any]]:
+        return await db.list_runs(limit=25)
+
+    return app
+
+
+app = create_app()
+
+
+def run() -> None:
+    cfg = Settings()
+    uvicorn.run(
+        "slop_news.main:app",
+        host=cfg.app_host,
+        port=cfg.app_port,
+        reload=False,
+    )
+
+
+if __name__ == "__main__":
+    run()

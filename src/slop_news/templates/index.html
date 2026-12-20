@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block content %}
+
+{% if not llm_configured %}
+<div class="mb-6 p-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 text-sm text-amber-900 dark:text-amber-200">
+  <strong>LLM endpoint not configured yet:</strong> <code>LLM_BASE_URL</code> / <code>LLM_API_KEY</code> are empty, so runs currently produce an unfiltered RSS preview. Add your Hetzner Inference credentials via SOPS to enable full desensationalizing.
+</div>
+{% endif %}
+
+{% if not digest %}
+  <div class="text-center py-20 border border-dashed border-stone-300 dark:border-stone-700 rounded-xl bg-white/60 dark:bg-stone-900/40">
+    <h1 class="font-serif text-3xl font-bold mb-3">No briefing generated yet</h1>
+    <p class="text-stone-600 dark:text-stone-400 max-w-md mx-auto mb-6">
+      Click <strong>Generate Now</strong> to fetch your RSS feeds &amp; Hacker News sources and build your first calm edition.
+    </p>
+    <form action="/run" method="post">
+      <button type="submit" class="px-5 py-2.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-medium">
+        Generate First Briefing
+      </button>
+    </form>
+  </div>
+{% else %}
+
+  <!-- Edition Header & Controls -->
+  <div class="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-stone-200 dark:border-stone-800">
+    <div>
+      <div class="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400 mb-1">
+        Edition {{ digest.edition_date }} · {{ digest.total_selected }} stories distilled from {{ digest.total_raw_fetched }} items · {{ digest.model_used }}
+      </div>
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold leading-tight">{{ digest.title }}</h1>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+      {% if digests|length > 1 %}
+      <select
+        onchange="window.location='/?digest_id=' + this.value + '&category={{ selected_category }}'"
+        class="px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+      >
+        {% for d in digests %}
+        <option value="{{ d.id }}" {% if d.id == digest.id %}selected{% endif %}>
+          {{ d.edition_date }} (#{{ d.id }} · {{ d.total_selected }} stories)
+        </option>
+        {% endfor %}
+      </select>
+      {% endif %}
+
+      <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 cursor-pointer select-none">
+        <input id="toggle-slop" type="checkbox" class="accent-emerald-700" onchange="toggleAllSlop(this.checked)" />
+        <span>Show original clickbait</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Executive TL;DR -->
+  {% if digest.tldr %}
+  <section class="my-6 p-5 sm:p-6 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-xs">
+    <h2 class="text-xs font-semibold uppercase tracking-widest text-emerald-700 dark:text-emerald-400 mb-3">
+      2-Minute Executive TL;DR
+    </h2>
+    <ul class="space-y-2 text-sm sm:text-base leading-relaxed">
+      {% for bullet in digest.tldr %}
+      <li class="flex gap-2.5">
+        <span class="text-emerald-700 dark:text-emerald-400 font-bold">•</span>
+        <span>{{ bullet }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <!-- Category Filter Tabs -->
+  <div class="flex flex-wrap items-center gap-2 mb-8">
+    <a
+      href="/?digest_id={{ digest.id }}&category=all"
+      class="px-3.5 py-1.5 rounded-full text-sm transition {% if selected_category == 'all' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}bg-stone-200/70 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700{% endif %}"
+    >
+      All ({{ digest.total_selected }})
+    </a>
+    {% for cat in categories %}
+      {% set cnt = category_counts.get(cat.slug, 0) %}
+      <a
+        href="/?digest_id={{ digest.id }}&category={{ cat.slug }}"
+        class="px-3.5 py-1.5 rounded-full text-sm transition {% if selected_category == cat.slug %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}bg-stone-200/70 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700{% endif %}"
+      >
+        {{ cat.label }} ({{ cnt }})
+      </a>
+    {% endfor %}
+  </div>
+
+  <!-- Stories by Category -->
+  <div class="space-y-10">
+    {% for cat in categories %}
+      {% set items = grouped_items.get(cat.slug, []) %}
+      {% if items %}
+      <section>
+        <div class="flex items-baseline justify-between mb-4 pb-2 border-b border-stone-200 dark:border-stone-800">
+          <h2 class="font-serif text-2xl font-bold">{{ cat.label }}</h2>
+          <span class="text-xs text-stone-500">{{ items|length }} selected</span>
+        </div>
+
+        <div class="grid gap-4">
+          {% for item in items %}
+          <article class="p-5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700 transition">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400 mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-medium text-stone-700 dark:text-stone-300">{{ item.source_name }}</span>
+                {% if item.published_at %}
+                <span>· {{ item.published_at[:10] }}</span>
+                {% endif %}
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-medium">
+                  Signal {{ item.score }}/10
+                </span>
+                {% if item.slop_score >= 4 %}
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                  Slop stripped {{ item.slop_score }}/10
+                </span>
+                {% endif %}
+              </div>
+            </div>
+
+            <h3 class="font-serif text-lg sm:text-xl font-semibold leading-snug mb-2">
+              <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer" class="hover:underline">
+                {{ item.clean_title }}
+              </a>
+            </h3>
+
+            {% if item.original_title != item.clean_title %}
+            <div class="slop-original hidden mb-2.5 text-xs px-3 py-1.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+              <span class="font-semibold uppercase tracking-wide text-stone-500">Original:</span>
+              {{ item.original_title }}
+            </div>
+            {% endif %}
+
+            <p class="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed mb-2">
+              {{ item.summary }}
+            </p>
+
+            {% if item.why_it_matters %}
+            <p class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 italic mb-3">
+              Why it matters: {{ item.why_it_matters }}
+            </p>
+            {% endif %}
+
+            {% if item.tags %}
+            <div class="flex flex-wrap gap-1.5">
+              {% for tag in item.tags %}
+              <span class="text-xs px-2 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+                #{{ tag }}
+              </span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+    {% endfor %}
+  </div>
+{% endif %}
+
+<script>
+  function toggleAllSlop(show) {
+    document.querySelectorAll('.slop-original').forEach(el => {
+      el.classList.toggle('hidden', !show);
+    });
+  }
+</script>
+{% endblock %}

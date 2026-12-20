@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Runs — Slop News{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-baseline justify-between gap-4 mb-6">
+  <div>
+    <h1 class="font-serif text-3xl font-bold">Pipeline Runs</h1>
+    <p class="text-sm text-stone-500 dark:text-stone-400 mt-1">
+      Model: <code>{{ llm_model }}</code> · LLM configured: <strong>{{ 'Yes' if llm_configured else 'No (preview mode)' }}</strong>
+    </p>
+  </div>
+  {% if is_running %}
+  <span class="text-xs px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 animate-pulse">
+    Pipeline currently running — refresh in a few seconds…
+  </span>
+  {% endif %}
+</div>
+
+{% if is_running %}
+<script>setTimeout(() => window.location.reload(), 4000);</script>
+{% endif %}
+
+<div class="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900">
+  <table class="w-full text-sm text-left">
+    <thead class="text-xs uppercase tracking-wide text-stone-500 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/40">
+      <tr>
+        <th class="px-4 py-3">Run</th>
+        <th class="px-4 py-3">Status</th>
+        <th class="px-4 py-3">Trigger</th>
+        <th class="px-4 py-3">Started (UTC)</th>
+        <th class="px-4 py-3">Stats</th>
+        <th class="px-4 py-3 text-right">Digest</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-stone-200 dark:divide-stone-800">
+      {% for r in runs %}
+      <tr>
+        <td class="px-4 py-3 font-mono text-xs">#{{ r.id }}</td>
+        <td class="px-4 py-3">
+          {% if r.status == 'ok' %}
+            <span class="px-2 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">ok</span>
+          {% elif r.status == 'running' %}
+            <span class="px-2 py-0.5 text-xs rounded bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">running</span>
+          {% else %}
+            <span class="px-2 py-0.5 text-xs rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">error</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-3 text-xs">{{ r.trigger }}</td>
+        <td class="px-4 py-3 text-xs font-mono">{{ r.started_at[:19].replace('T', ' ') }}</td>
+        <td class="px-4 py-3 text-xs text-stone-600 dark:text-stone-300">
+          {% if r.error %}
+            <span class="text-red-600 dark:text-red-400">{{ r.error }}</span>
+          {% elif r.stats %}
+            {{ r.stats.get('raw_fetched', 0) }} fetched → {{ r.stats.get('selected', 0) }} curated
+            ({{ r.stats.get('sources_checked', 0) }} sources, {{ r.stats.get('sources_failed', 0) }} failed)
+          {% else %}
+            —
+          {% endif %}
+        </td>
+        <td class="px-4 py-3 text-right">
+          {% if r.digest_id %}
+          <a href="/?digest_id={{ r.digest_id }}" class="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline">
+            View #{{ r.digest_id }} →
+          </a>
+          {% else %}
+          —
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="6" class="px-4 py-8 text-center text-stone-500">No runs yet.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

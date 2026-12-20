@@ -1,0 +1,193 @@
+# Default news sources for slop-news (verified live from nbg1)
+# You can also toggle or add sources directly from the web UI (/sources).
+
+categories:
+  ai_software:
+    label: "AI & Software"
+    description: "AI models, developer tools, open-source releases, software engineering, and infrastructure."
+    focus_prompt: "Prioritize concrete model/tool releases, engineering deep dives, open-source launches, and security advisories. Deprioritize generic AI hype, funding fluff, and listicles."
+  investment:
+    label: "Investment & Markets"
+    description: "Equities, ETFs, macroeconomics, central banks, earnings, and personal finance news."
+    focus_prompt: "Prioritize macro policy shifts (ECB/Fed), notable earnings, ETF/index trends, and real economic data. Strip doom-mongering and clickbait stock picks."
+  bikes:
+    label: "Road & Gravel Bikes"
+    description: "New road bike, gravel bike, groupset, wheelset, and cycling tech releases."
+    focus_prompt: "Strongly prioritize NEW road bike, gravel bike, frame, groupset, tire, and cycling tech releases/first rides. Strongly deprioritize pro race recaps, doping drama, and minor race spoilers."
+  hetzner:
+    label: "Hetzner"
+    description: "Hetzner Cloud, dedicated servers, Inference API, status incidents, SDK/CLI releases, and community news."
+    focus_prompt: "Prioritize new Hetzner products/regions/pricing, Inference/Cloud updates, major outages/incidents, and notable community discussions."
+
+sources:
+  # --- AI & Software ---
+  - name: "Hacker News Top"
+    category: "ai_software"
+    kind: "hn_top"
+    url: "https://hacker-news.firebaseio.com/v0/topstories.json"
+    max_items: 20
+    enabled: true
+
+  - name: "Lobste.rs"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://lobste.rs/rss"
+    max_items: 15
+    enabled: true
+
+  - name: "Simon Willison"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://simonwillison.net/atom/everything/"
+    max_items: 10
+    enabled: true
+
+  - name: "Hugging Face Blog"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://huggingface.co/blog/feed.xml"
+    max_items: 10
+    enabled: true
+
+  - name: "TechCrunch AI"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://techcrunch.com/category/artificial-intelligence/feed/"
+    max_items: 12
+    enabled: true
+
+  - name: "Heise Online"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://www.heise.de/rss/heise-atom.xml"
+    max_items: 12
+    enabled: true
+
+  - name: "Golem.de"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://rss.golem.de/rss.php?feed=RSS2.0"
+    max_items: 12
+    enabled: true
+
+  - name: "Ars Technica"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://feeds.arstechnica.com/arstechnica/technology-lab"
+    max_items: 10
+    enabled: true
+
+  # --- Investment & Markets ---
+  - name: "Handelsblatt Finanzen"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.handelsblatt.com/contentexport/feed/finanzen"
+    max_items: 15
+    enabled: true
+
+  - name: "FAZ Finanzen"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.faz.net/rss/aktuell/finanzen/"
+    max_items: 15
+    enabled: true
+
+  - name: "Tagesschau Wirtschaft"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.tagesschau.de/wirtschaft/index~rss2.xml"
+    max_items: 12
+    enabled: true
+
+  - name: "Finanzen.net"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.finanzen.net/rss/news"
+    max_items: 15
+    enabled: true
+
+  - name: "MarketWatch Top Stories"
+    category: "investment"
+    kind: "rss"
+    url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+    max_items: 15
+    enabled: true
+
+  # --- Road & Gravel Bikes ---
+  - name: "Rennrad-News.de"
+    category: "bikes"
+    kind: "rss"
+    url: "https://www.rennrad-news.de/news/feed/"
+    max_items: 15
+    enabled: true
+
+  - name: "GRAN FONDO Cycling"
+    category: "bikes"
+    kind: "rss"
+    url: "https://granfondo-cycling.com/feed/"
+    max_items: 12
+    enabled: true
+
+  - name: "Gravel Cyclist"
+    category: "bikes"
+    kind: "rss"
+    url: "https://gravelcyclist.com/feed/"
+    max_items: 12
+    enabled: true
+
+  - name: "Road.cc"
+    category: "bikes"
+    kind: "rss"
+    url: "https://road.cc/rss"
+    max_items: 15
+    enabled: true
+
+  - name: "Bikepacking.com"
+    category: "bikes"
+    kind: "rss"
+    url: "https://bikepacking.com/feed/"
+    max_items: 10
+    enabled: true
+
+  - name: "Cyclingnews"
+    category: "bikes"
+    kind: "rss"
+    url: "https://www.cyclingnews.com/feeds.xml"
+    max_items: 12
+    enabled: true
+
+  # --- Hetzner ---
+  - name: "Hetzner Status"
+    category: "hetzner"
+    kind: "rss"
+    url: "https://status.hetzner.com/en.atom"
+    max_items: 10
+    enabled: true
+
+  - name: "Hetzner on HN (Algolia)"
+    category: "hetzner"
+    kind: "hn_search"
+    url: "https://hn.algolia.com/api/v1/search_by_date?query=hetzner&tags=story&hitsPerPage=15"
+    max_items: 12
+    enabled: true
+
+  - name: "Google News: Hetzner"
+    category: "hetzner"
+    kind: "rss"
+    url: "https://news.google.com/rss/search?q=Hetzner&hl=en&gl=US&ceid=US:en"
+    max_items: 12
+    enabled: true
+
+  - name: "Hetzner Cloud CLI Releases"
+    category: "hetzner"
+    kind: "rss"
+    url: "https://github.com/hetznercloud/cli/releases.atom"
+    max_items: 8
+    enabled: true
+
+  - name: "Hetzner hcloud-go Releases"
+    category: "hetzner"
+    kind: "rss"
+    url: "https://github.com/hetznercloud/hcloud-go/releases.atom"
+    max_items: 8
+    enabled: true
