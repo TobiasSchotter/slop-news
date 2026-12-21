@@ -28,6 +28,17 @@ logger = logging.getLogger(__name__)
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
 
+RETIRED_DEFAULT_URLS = {
+    "https://www.tagesschau.de/wirtschaft/index~rss2.xml",
+    "https://www.faz.net/rss/aktuell/finanzen/",
+    "https://www.finanzen.net/rss/news",
+    "https://www.heise.de/rss/heise-atom.xml",
+    "https://rss.golem.de/rss.php?feed=RSS2.0",
+    "https://techcrunch.com/category/artificial-intelligence/feed/",
+    "https://www.btc-echo.de/feed/",
+}
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -46,7 +57,11 @@ def create_app(
     async def lifespan(app: FastAPI):
         nonlocal scheduler
         await db.init()
-        seeded = await db.seed_sources(manifest.sources)
+        seeded = await db.seed_sources(
+            manifest.sources,
+            valid_categories=set(manifest.categories.keys()),
+            prune_urls=RETIRED_DEFAULT_URLS,
+        )
         logger.info("Database ready at %s (seeded %d new sources)", cfg.database_path, seeded)
 
         if should_schedule:
@@ -116,7 +131,6 @@ def create_app(
                 "category_counts": category_counts,
                 "is_running": pipeline.is_running,
                 "llm_configured": cfg.llm_configured,
-                "digest_language": cfg.digest_language,
                 "schedule_info": f"{cfg.schedule_time} ({cfg.timezone})" if cfg.schedule_enabled else "Manual only",
             },
         )
@@ -194,12 +208,9 @@ def create_app(
         )
 
     @app.post("/run")
-    async def trigger_run_web(
-        background_tasks: BackgroundTasks,
-        language: str = Form(default=""),
-    ) -> RedirectResponse:
+    async def trigger_run_web(background_tasks: BackgroundTasks) -> RedirectResponse:
         if not pipeline.is_running:
-            background_tasks.add_task(pipeline.run, "manual", language or None)
+            background_tasks.add_task(pipeline.run, "manual")
         return RedirectResponse(url="/runs", status_code=303)
 
     # ---------------- JSON API ----------------
@@ -239,16 +250,13 @@ def create_app(
         return [s.__dict__ for s in sources]
 
     @app.post("/api/run")
-    async def api_trigger_run(
-        wait: bool = Query(default=False),
-        language: str | None = Query(default=None),
-    ) -> JSONResponse:
+    async def api_trigger_run(wait: bool = Query(default=False)) -> JSONResponse:
         if pipeline.is_running:
             return JSONResponse({"status": "already_running"}, status_code=202)
         if wait:
-            result = await pipeline.run(trigger="api", language=language)
+            result = await pipeline.run(trigger="api")
             return JSONResponse(result, status_code=200)
-        asyncio.create_task(pipeline.run(trigger="api", language=language))
+        asyncio.create_task(pipeline.run(trigger="api"))
         return JSONResponse({"status": "started"}, status_code=202)
 
     @app.get("/api/runs")

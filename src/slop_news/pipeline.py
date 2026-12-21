@@ -37,52 +37,43 @@ class BriefingPipeline:
     def is_running(self) -> bool:
         return self._lock.locked()
 
-    async def run(self, trigger: str = "manual", language: str | None = None) -> dict[str, Any]:
+    async def run(self, trigger: str = "manual") -> dict[str, Any]:
         if self._lock.locked():
             return {"status": "already_running"}
-
-        lang = (language or self.settings.digest_language).lower()
-        if lang not in {"en", "de"}:
-            lang = self.settings.digest_language
 
         async with self._lock:
             run_id = await self.db.start_run(trigger)
             try:
                 self.curator.reset_usage()
-                orig_lang = self.settings.digest_language
-                self.settings.digest_language = lang
-                try:
-                    sources = await self.db.list_sources(enabled_only=True)
-                    category_lookback = {
-                        slug: cfg.lookback_hours
-                        for slug, cfg in self.categories.items()
-                        if cfg.lookback_hours is not None
-                    }
-                    (fetched_items, status_by_source), market_snaps = await asyncio.gather(
-                        fetch_all_sources(
-                            sources,
-                            lookback_hours=self.settings.lookback_hours,
-                            category_lookback=category_lookback,
-                        ),
-                        fetch_market_snapshots(),
-                    )
-                    await self.db.save_market_snapshots(market_snaps)
-                    for src_id, err in status_by_source.items():
-                        await self.db.update_source_fetch_status(src_id, err)
+                sources = await self.db.list_sources(enabled_only=True)
+                category_lookback = {
+                    slug: cfg.lookback_hours
+                    for slug, cfg in self.categories.items()
+                    if cfg.lookback_hours is not None
+                }
+                (fetched_items, status_by_source), market_snaps = await asyncio.gather(
+                    fetch_all_sources(
+                        sources,
+                        lookback_hours=self.settings.lookback_hours,
+                        category_lookback=category_lookback,
+                    ),
+                    fetch_market_snapshots(),
+                )
+                await self.db.save_market_snapshots(market_snaps)
+                for src_id, err in status_by_source.items():
+                    await self.db.update_source_fetch_status(src_id, err)
 
-                    inserted_raw = await self.db.upsert_raw_items(fetched_items)
+                inserted_raw = await self.db.upsert_raw_items(fetched_items)
 
-                    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-                    for item in fetched_items:
-                        grouped[item["category"]].append(item)
+                grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for item in fetched_items:
+                    grouped[item["category"]].append(item)
 
-                    curated_items = await self.curator.curate_all(self.categories, grouped)
+                curated_items = await self.curator.curate_all(self.categories, grouped)
 
-                    tz = ZoneInfo(self.settings.timezone)
-                    edition_date = datetime.now(tz).strftime("%Y-%m-%d")
-                    title, tldr = await self.curator.generate_tldr(edition_date, curated_items)
-                finally:
-                    self.settings.digest_language = orig_lang
+                tz = ZoneInfo(self.settings.timezone)
+                edition_date = datetime.now(tz).strftime("%Y-%m-%d")
+                title, tldr = await self.curator.generate_tldr(edition_date, curated_items)
 
                 model_used = (
                     self.settings.llm_model
@@ -95,7 +86,7 @@ class BriefingPipeline:
                     title=title,
                     tldr=tldr,
                     model_used=model_used,
-                    language=lang,
+                    language="en",
                     total_raw_fetched=len(fetched_items),
                     items=curated_items,
                 )

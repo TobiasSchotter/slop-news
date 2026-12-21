@@ -14,6 +14,81 @@ from slop_news.config import CategoryConfig, Settings
 logger = logging.getLogger(__name__)
 
 JSON_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
+WORD_RE = re.compile(r"[a-z0-9]{4,}")
+STOPWORDS = {
+    "about", "after", "again", "against", "been", "before", "being", "between",
+    "could", "first", "from", "have", "into", "just", "make", "more", "most",
+    "news", "over", "said", "says", "some", "still", "than", "that", "their",
+    "them", "then", "there", "these", "they", "this", "through", "today",
+    "under", "update", "very", "week", "what", "when", "where", "which",
+    "while", "will", "with", "would", "year", "years", "your",
+}
+TIER1_SOURCES = {
+    "Techmeme",
+    "Bloomberg Markets",
+    "Bloomberg Tech",
+    "WSJ Markets",
+    "WSJ Tech",
+    "Financial Times",
+    "OpenAI News",
+    "Hacker News Top",
+    "The Block",
+    "Rennrad-News.de",
+    "GRAN FONDO Cycling",
+    "Hetzner Status",
+}
+
+
+def _headline_tokens(title: str) -> set[str]:
+    return {w for w in WORD_RE.findall((title or "").lower()) if w not in STOPWORDS}
+
+
+def rank_candidates(
+    raw_items: list[dict[str, Any]],
+    *,
+    max_candidates: int = 30,
+    max_per_source: int = 5,
+) -> list[dict[str, Any]]:
+    """Prioritize multi-source breaking news and prevent any single noisy feed from hogging slots."""
+    if not raw_items:
+        return []
+
+    tokens_list = [_headline_tokens(it.get("original_title", "")) for it in raw_items]
+    scored: list[tuple[tuple[int, int, str], int, dict[str, Any]]] = []
+
+    for idx, item in enumerate(raw_items):
+        toks = tokens_list[idx]
+        corroborating_sources = {item.get("source_name", "")}
+        if len(toks) >= 2:
+            for other_idx, other_toks in enumerate(tokens_list):
+                if other_idx == idx:
+                    continue
+                other_src = raw_items[other_idx].get("source_name", "")
+                if other_src in corroborating_sources:
+                    continue
+                if len(toks & other_toks) >= 2:
+                    corroborating_sources.add(other_src)
+
+        corrob = len(corroborating_sources)
+        tier = 1 if item.get("source_name") in TIER1_SOURCES else 0
+        pub = str(item.get("published_at") or "")
+        enriched = dict(item)
+        enriched["sources_covering"] = corrob
+        scored.append(((corrob, tier, pub), idx, enriched))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    selected: list[dict[str, Any]] = []
+    per_source: dict[str, int] = {}
+    for _, _, item in scored:
+        src = item.get("source_name", "")
+        if per_source.get(src, 0) >= max_per_source:
+            continue
+        per_source[src] = per_source.get(src, 0) + 1
+        selected.append(item)
+        if len(selected) >= max_candidates:
+            break
+    return selected
 
 
 class CuratedStory(BaseModel):
@@ -109,30 +184,34 @@ class NewsCurator:
         if not raw_items:
             return []
 
-        candidates = raw_items[:20]
+        candidates = rank_candidates(raw_items, max_candidates=30, max_per_source=5)
         if not self.settings.llm_configured and self._client is None:
             return self._fallback_curate(candidates)
 
-        lang_label = "German" if self.settings.digest_language.lower().startswith("de") else "English"
         system_prompt = (
-            "You are a calm, factual news editor for a desensationalized daily briefing called Slop News.\n"
-            "Your job: select the most genuinely informative, non-duplicate stories, strip all clickbait, "
-            "hyperbole, and rage-bait, and rewrite them in plain, neutral prose.\n"
-            f"Write all output fields in {lang_label}.\n"
+            "You are a sharp, ruthless senior editor for Slop News — a high-signal, zero-filler English daily briefing.\n"
+            "Your job: pick ONLY genuinely important, interesting, high-impact stories; strip clickbait and hyperbole; "
+            "and write crisp, factual English summaries (translate non-English source items into clean English).\n"
+            "CRITICAL EDITORIAL RULES:\n"
+            "- Strongly prioritize major breaking events: index additions (S&P 500, Nasdaq), major AI launches "
+            "(OpenAI, Anthropic, Google, Meta, Nvidia), major stock/macro shocks, IPOs, M&A, and stories with sources_covering >= 2.\n"
+            "- Ruthlessly REJECT boring filler, routine minor PR, generic advice, opinion fluff, and low-impact chatter.\n"
+            "- Quality over quota: if only 3 or 4 candidates are truly worth reading, return only those — NEVER pad with boring stories.\n"
+            "- Deduplicate stories covering the same event (keep the single best source).\n"
             "Return ONLY valid JSON matching this schema:\n"
-            '{"stories": [{"index": 0, "clean_title": "...", "summary": "1-2 neutral sentences", '
-            '"why_it_matters": "1 short practical sentence", "tags": ["tag1", "tag2"], '
-            '"score": 8, "slop_score": 4}]}\n'
+            '{"stories": [{"index": 0, "clean_title": "...", "summary": "1-2 sharp factual sentences", '
+            '"why_it_matters": "1 concise practical takeaway", "tags": ["tag1", "tag2"], '
+            '"score": 9, "slop_score": 4}]}\n'
             "- index MUST match the integer id of the chosen input item.\n"
-            "- score is 1..10 (10 = essential, high signal).\n"
-            "- slop_score is 0..10 (how clickbaity/sensational the original headline was).\n"
-            "- Deduplicate stories covering the same underlying event (keep the strongest single source)."
+            "- score is 1..10 (only include stories >= 6).\n"
+            "- slop_score is 0..10 (how clickbaity/sensational the original headline was)."
         )
 
         packed = [
             {
                 "index": idx,
                 "source": item["source_name"],
+                "sources_covering": item.get("sources_covering", 1),
                 "title": item["original_title"],
                 "snippet": item.get("raw_summary", "")[:180],
             }
@@ -193,11 +272,10 @@ class NewsCurator:
             bullets = [f"[{it['category']}] {it['clean_title']}" for it in curated_items[:5]]
             return f"Briefing — {edition_date} (Unfiltered Preview)", bullets
 
-        lang_label = "German" if self.settings.digest_language.lower().startswith("de") else "English"
         system_prompt = (
-            "You write a calm, concise 4-to-5 bullet executive TL;DR for a daily news briefing.\n"
-            f"Write in {lang_label}. No hype, no emojis, just signal.\n"
-            'Return ONLY valid JSON: {"title": "Short calm edition headline", "bullets": ["...", "..."]}'
+            "You write a sharp, high-signal 4-to-5 bullet executive TL;DR in English for a daily briefing.\n"
+            "Lead with the biggest market-moving and tech-breaking events first. No hype, no emojis, zero filler.\n"
+            'Return ONLY valid JSON: {"title": "Short punchy factual edition headline", "bullets": ["...", "..."]}'
         )
         compact = [
             {

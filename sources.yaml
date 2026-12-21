@@ -1,27 +1,23 @@
-# Default news sources for slop-news (verified live from nbg1)
+# High-signal news sources for slop-news (all live-verified HTTP 200 from nbg1)
 # You can also toggle or add sources directly from the web UI (/sources).
 
 categories:
-  germany:
-    label: "Germany"
-    description: "High-trust national politics, economy, law, and society news from Germany."
-    focus_prompt: "Select only genuinely important German national, policy, economic, and societal news from established journalism. Strictly exclude tabloid/boulevard fluff, celebrity gossip, unverified rumors, outrage clickbait, and promotional spam. Keep facts neutral and verifiable."
   investment:
-    label: "Investment & Markets"
-    description: "Equities, ETFs, macroeconomics, central banks, earnings, and personal finance news."
-    focus_prompt: "Prioritize macro policy shifts (ECB/Fed), notable earnings, ETF/index trends, and real economic data. Strip doom-mongering and clickbait stock picks."
+    label: "Markets & Stocks"
+    description: "Major market-moving stock events, index additions/rebalances, IPOs, M&A, macro shifts, and major earnings."
+    focus_prompt: "Ruthlessly prioritize MAJOR market-moving events: S&P 500 / Nasdaq index additions or reshuffles, big tech/AI stock moves, IPOs, M&A, major earnings surprises, and Fed/ECB macro shifts. Reject boring filler, routine analyst price-target tweaks, generic personal-finance listicles, and minor local news."
+  ai_software:
+    label: "AI & Tech"
+    description: "Major AI model & product launches, frontier labs (OpenAI, Anthropic, Google, Meta, Nvidia), developer tools, and major tech shifts."
+    focus_prompt: "Ruthlessly prioritize major AI model/product launches (OpenAI, Anthropic, Google, Meta, Nvidia, Apple), major industry deals, significant open-source releases, and high-impact security advisories. Reject minor tutorials, generic AI thinkpieces, and low-impact chatter."
   crypto:
     label: "Crypto"
-    description: "Bitcoin, Ethereum, regulation, institutional flows, protocol upgrades, and security incidents."
-    focus_prompt: "Prioritize Bitcoin/Ethereum macro, regulation (MiCA/SEC), institutional ETF flows, major protocol upgrades, and security exploits. Strictly exclude memecoin shills, '100x soon' price-prediction spam, and sponsored press releases."
-  ai_software:
-    label: "AI & Software"
-    description: "AI models, developer tools, open-source releases, software engineering, and infrastructure."
-    focus_prompt: "Prioritize concrete model/tool releases, engineering deep dives, open-source launches, and security advisories. Deprioritize generic AI hype, funding fluff, and listicles."
+    description: "Bitcoin, Ethereum, ETF flows, major regulation, institutional moves, protocol upgrades, and major exploits."
+    focus_prompt: "Prioritize Bitcoin/Ethereum market drivers, institutional/ETF flows, major regulatory moves, protocol upgrades, and large security exploits. Strictly reject memecoin shills, price-prediction spam, and sponsored fluff."
   bikes:
     label: "Road & Gravel Bikes"
     description: "New road bike, gravel bike, groupset, wheelset, and cycling tech releases."
-    focus_prompt: "Strongly prioritize NEW road bike, gravel bike, frame, groupset, tire, and cycling tech releases/first rides. Strongly deprioritize pro race recaps, doping drama, and minor race spoilers."
+    focus_prompt: "Strongly prioritize NEW road bike, gravel bike, frame, groupset, tire, and cycling tech releases/first rides. Strictly exclude pro race recaps, doping drama, and minor race spoilers."
     lookback_hours: 168
   hetzner:
     label: "Hetzner"
@@ -30,68 +26,25 @@ categories:
     lookback_hours: 168
 
 sources:
-  # --- Germany (Verified High-Trust Editorial Sources) ---
-  - name: "Tagesschau Inland"
-    category: "germany"
-    kind: "rss"
-    url: "https://www.tagesschau.de/inland/index~rss2.xml"
-    max_items: 15
-    enabled: true
-
-  - name: "Deutschlandfunk"
-    category: "germany"
-    kind: "rss"
-    url: "https://www.deutschlandfunk.de/nachrichten-100.rss"
-    max_items: 15
-    enabled: true
-
-  - name: "ZEIT ONLINE"
-    category: "germany"
-    kind: "rss"
-    url: "https://newsfeed.zeit.de/index"
-    max_items: 15
-    enabled: true
-
-  - name: "Süddeutsche Zeitung Topthemen"
-    category: "germany"
-    kind: "rss"
-    url: "https://rss.sueddeutsche.de/rss/Topthemen"
-    max_items: 15
-    enabled: true
-
-  - name: "FAZ Politik"
-    category: "germany"
-    kind: "rss"
-    url: "https://www.faz.net/rss/aktuell/politik/"
-    max_items: 15
-    enabled: true
-
-  # --- Investment & Markets ---
-  - name: "Handelsblatt Finanzen"
+  # --- Markets & Stocks ---
+  - name: "Bloomberg Markets"
     category: "investment"
     kind: "rss"
-    url: "https://www.handelsblatt.com/contentexport/feed/finanzen"
-    max_items: 15
+    url: "https://feeds.bloomberg.com/markets/news.rss"
+    max_items: 20
     enabled: true
 
-  - name: "FAZ Finanzen"
+  - name: "WSJ Markets"
     category: "investment"
     kind: "rss"
-    url: "https://www.faz.net/rss/aktuell/finanzen/"
-    max_items: 15
+    url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"
+    max_items: 20
     enabled: true
 
-  - name: "Tagesschau Wirtschaft"
+  - name: "Financial Times"
     category: "investment"
     kind: "rss"
-    url: "https://www.tagesschau.de/wirtschaft/index~rss2.xml"
-    max_items: 12
-    enabled: true
-
-  - name: "Finanzen.net"
-    category: "investment"
-    kind: "rss"
-    url: "https://www.finanzen.net/rss/news"
+    url: "https://www.ft.com/rss/home"
     max_items: 15
     enabled: true
 
@@ -100,6 +53,119 @@ sources:
     kind: "rss"
     url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
     max_items: 15
+    enabled: true
+
+  - name: "Seeking Alpha Market News"
+    category: "investment"
+    kind: "rss"
+    url: "https://seekingalpha.com/market_currents.xml"
+    max_items: 20
+    enabled: true
+
+  - name: "Investing.com"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.investing.com/rss/news.rss"
+    max_items: 15
+    enabled: true
+
+  - name: "Handelsblatt Finanzen"
+    category: "investment"
+    kind: "rss"
+    url: "https://www.handelsblatt.com/contentexport/feed/finanzen"
+    max_items: 10
+    enabled: true
+
+  # --- AI & Tech ---
+  - name: "Techmeme"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://www.techmeme.com/feed.xml"
+    max_items: 25
+    enabled: true
+
+  - name: "Bloomberg Tech"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://feeds.bloomberg.com/technology/news.rss"
+    max_items: 20
+    enabled: true
+
+  - name: "WSJ Tech"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://feeds.content.dowjones.io/public/rss/RSSWSJD"
+    max_items: 15
+    enabled: true
+
+  - name: "OpenAI News"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://openai.com/news/rss.xml"
+    max_items: 10
+    enabled: true
+
+  - name: "The Verge"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://www.theverge.com/rss/index.xml"
+    max_items: 15
+    enabled: true
+
+  - name: "TechCrunch"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://techcrunch.com/feed/"
+    max_items: 15
+    enabled: true
+
+  - name: "Hacker News Top"
+    category: "ai_software"
+    kind: "hn_top"
+    url: "https://hacker-news.firebaseio.com/v0/topstories.json"
+    max_items: 20
+    enabled: true
+
+  - name: "Simon Willison"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://simonwillison.net/atom/everything/"
+    max_items: 10
+    enabled: true
+
+  - name: "Hugging Face Blog"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://huggingface.co/blog/feed.xml"
+    max_items: 8
+    enabled: true
+
+  - name: "Wired"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://www.wired.com/feed/rss"
+    max_items: 12
+    enabled: true
+
+  - name: "MIT Tech Review"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://www.technologyreview.com/feed/"
+    max_items: 10
+    enabled: true
+
+  - name: "Lobste.rs"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://lobste.rs/rss"
+    max_items: 10
+    enabled: true
+
+  - name: "Ars Technica"
+    category: "ai_software"
+    kind: "rss"
+    url: "https://feeds.arstechnica.com/arstechnica/technology-lab"
+    max_items: 10
     enabled: true
 
   # --- Crypto ---
@@ -117,68 +183,18 @@ sources:
     max_items: 15
     enabled: true
 
-  - name: "BTC-ECHO (DE)"
+  - name: "Bitcoin Magazine"
     category: "crypto"
     kind: "rss"
-    url: "https://www.btc-echo.de/feed/"
+    url: "https://bitcoinmagazine.com/.rss/full/"
+    max_items: 12
+    enabled: true
+
+  - name: "CoinTelegraph"
+    category: "crypto"
+    kind: "rss"
+    url: "https://cointelegraph.com/rss"
     max_items: 15
-    enabled: true
-
-  # --- AI & Software ---
-  - name: "Hacker News Top"
-    category: "ai_software"
-    kind: "hn_top"
-    url: "https://hacker-news.firebaseio.com/v0/topstories.json"
-    max_items: 20
-    enabled: true
-
-  - name: "Lobste.rs"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://lobste.rs/rss"
-    max_items: 15
-    enabled: true
-
-  - name: "Simon Willison"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://simonwillison.net/atom/everything/"
-    max_items: 10
-    enabled: true
-
-  - name: "Hugging Face Blog"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://huggingface.co/blog/feed.xml"
-    max_items: 10
-    enabled: true
-
-  - name: "TechCrunch AI"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://techcrunch.com/category/artificial-intelligence/feed/"
-    max_items: 12
-    enabled: true
-
-  - name: "Heise Online"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://www.heise.de/rss/heise-atom.xml"
-    max_items: 12
-    enabled: true
-
-  - name: "Golem.de"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://rss.golem.de/rss.php?feed=RSS2.0"
-    max_items: 12
-    enabled: true
-
-  - name: "Ars Technica"
-    category: "ai_software"
-    kind: "rss"
-    url: "https://feeds.arstechnica.com/arstechnica/technology-lab"
-    max_items: 10
     enabled: true
 
   # --- Road & Gravel Bikes ---

@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from slop_news.config import CategoryConfig, Settings, SourceSeed
-from slop_news.curator import NewsCurator, extract_json_payload
+from slop_news.curator import NewsCurator, extract_json_payload, rank_candidates
 from slop_news.db import Database, SourceRecord
 from slop_news.fetcher import canonicalize_url, deduplicate_items, fetch_rss_source
 from slop_news.main import create_app
@@ -269,3 +269,30 @@ def test_parse_yahoo_chart_computes_changes() -> None:
     assert snap["change_1d_pct"] == 4.76
     assert len(snap["dates"]) == 3
     assert snap["closes"] == [200.0, 210.0, 220.0]
+
+
+def test_rank_candidates_boosts_multi_source_breaking_news() -> None:
+    items = [
+        {
+            "source_name": "NoisyBlog",
+            "original_title": f"Routine minor update number {i}",
+            "published_at": f"2026-12-21T18:0{i}:00+00:00",
+        }
+        for i in range(6)
+    ] + [
+        {
+            "source_name": "Bloomberg Markets",
+            "original_title": "Anthropic joins S&P 500 and Nasdaq after surge",
+            "published_at": "2026-12-21T14:00:00+00:00",
+        },
+        {
+            "source_name": "WSJ Markets",
+            "original_title": "Anthropic added to Nasdaq and S&P 500 index",
+            "published_at": "2026-12-21T13:00:00+00:00",
+        },
+    ]
+    ranked = rank_candidates(items, max_candidates=5, max_per_source=2)
+    assert ranked[0]["sources_covering"] >= 2
+    assert "Anthropic" in ranked[0]["original_title"]
+    noisy_count = sum(1 for r in ranked if r["source_name"] == "NoisyBlog")
+    assert noisy_count <= 2

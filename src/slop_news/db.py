@@ -142,10 +142,28 @@ class Database:
                 )
             await db.commit()
 
-    async def seed_sources(self, seeds: list[SourceSeed]) -> int:
+    async def seed_sources(
+        self,
+        seeds: list[SourceSeed],
+        *,
+        valid_categories: set[str] | None = None,
+        prune_urls: set[str] | None = None,
+    ) -> int:
         inserted = 0
         now = utc_now_iso()
         async with aiosqlite.connect(self.path) as db:
+            if valid_categories:
+                placeholders = ",".join("?" for _ in valid_categories)
+                await db.execute(
+                    f"DELETE FROM sources WHERE category NOT IN ({placeholders})",
+                    tuple(valid_categories),
+                )
+            if prune_urls:
+                placeholders = ",".join("?" for _ in prune_urls)
+                await db.execute(
+                    f"DELETE FROM sources WHERE url IN ({placeholders})",
+                    tuple(prune_urls),
+                )
             for s in seeds:
                 cur = await db.execute(
                     """
