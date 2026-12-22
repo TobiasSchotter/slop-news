@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}Slop News — Desensationalized Daily Briefing{% endblock %}</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>{% block title %}Slop News — Daily Briefing{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -72,16 +73,10 @@
   </main>
 
   <footer class="max-w-5xl mx-auto px-4 sm:px-6 py-8 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 flex flex-wrap justify-between gap-2">
-    <span class="flex items-center gap-3">
-      <a href="https://slopgranate.de" class="hover:underline font-medium">slopgranate.de</a>
-      <span>·</span>
-      <a href="https://slopgranate.de/impressum.html" class="hover:underline">Impressum</a>
-      <span>·</span>
-      <a href="https://slopgranate.de/datenschutz.html" class="hover:underline">Datenschutz</a>
-    </span>
+    <a href="https://slopgranate.de" class="hover:underline font-medium">slopgranate.de</a>
     <span class="flex items-center gap-3">
       {% if is_admin %}
-        <a href="/" class="hover:underline">Public view</a>
+        <a href="/" class="hover:underline">Reader view</a>
       {% else %}
         <a href="/admin" class="hover:underline">Admin</a>
       {% endif %}
