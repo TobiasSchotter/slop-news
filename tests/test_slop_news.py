@@ -301,3 +301,40 @@ def test_rank_candidates_boosts_multi_source_breaking_news() -> None:
     assert "Anthropic" in ranked[0]["original_title"]
     noisy_count = sum(1 for r in ranked if r["source_name"] == "NoisyBlog")
     assert noisy_count <= 2
+
+
+def test_passcode_gate_protects_reader_and_unlocks_with_cookie(tmp_path: Path) -> None:
+    sources_yaml = tmp_path / "sources.yaml"
+    sources_yaml.write_text("categories: {}\nsources: []\n", encoding="utf-8")
+    settings = Settings(
+        DATABASE_PATH=tmp_path / "gate.db",
+        SOURCES_FILE=sources_yaml,
+        SCHEDULE_ENABLED=False,
+        SITE_PASSCODE="1243",
+    )
+    app = create_app(settings=settings, enable_scheduler=False)
+
+    with TestClient(app) as client:
+        # Unauthenticated reader is redirected to /unlock
+        r = client.get("/", follow_redirects=False)
+        assert r.status_code == 303
+        assert r.headers["location"].startswith("/unlock")
+
+        # Healthcheck & /admin bypass reader passcode (protected by Caddy Basic Auth instead)
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/admin").status_code == 200
+
+        # Wrong passcode stays locked
+        bad = client.post("/unlock", data={"passcode": "0000", "next": "/"}, follow_redirects=False)
+        assert bad.status_code == 303
+        assert "error=1" in bad.headers["location"]
+
+        # Correct passcode sets HttpOnly cookie and unlocks /
+        good = client.post("/unlock", data={"passcode": "1243", "next": "/"}, follow_redirects=False)
+        assert good.status_code == 303
+        assert good.headers["location"] == "/"
+        assert "slop_gate" in client.cookies
+
+        unlocked = client.get("/")
+        assert unlocked.status_code == 200
+        assert "Slop News" in unlocked.text

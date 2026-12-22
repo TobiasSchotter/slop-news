@@ -19,6 +19,7 @@ services:
       SOURCES_FILE: "/app/sources.yaml"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
       TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-}"
+      SITE_PASSCODE: "${SITE_PASSCODE:-1243}"
     volumes:
       - slop_news_data:/app/data
       - ./sources.yaml:/app/sources.yaml:ro

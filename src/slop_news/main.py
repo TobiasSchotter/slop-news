@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -91,6 +93,80 @@ def create_app(
     app.state.db = db
     app.state.pipeline = pipeline
     app.state.categories = manifest.categories
+
+    gate_cookie_name = "slop_gate"
+    gate_bypass_prefixes = (
+        "/api/health",
+        "/unlock",
+        "/admin",
+        "/sources",
+        "/runs",
+        "/run",
+        "/markets/refresh",
+        "/api/run",
+        "/api/runs",
+        "/api/sources",
+        "/api/markets/refresh",
+    )
+
+    def _expected_gate_token() -> str:
+        return hmac.new(
+            cfg.site_passcode.encode("utf-8"),
+            b"slop-news-reader-gate-v1",
+            hashlib.sha256,
+        ).hexdigest()
+
+    @app.middleware("http")
+    async def passcode_gate_middleware(request: Request, call_next):
+        if not cfg.site_passcode.strip():
+            return await call_next(request)
+        path = request.url.path
+        if any(path == p or path.startswith(p + "/") for p in gate_bypass_prefixes):
+            return await call_next(request)
+        cookie_val = request.cookies.get(gate_cookie_name, "")
+        if hmac.compare_digest(cookie_val, _expected_gate_token()):
+            return await call_next(request)
+        if path.startswith("/api/"):
+            return JSONResponse({"detail": "Passcode required"}, status_code=401)
+        next_target = path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(url=f"/unlock?next={next_target}", status_code=303)
+
+    @app.get("/unlock", response_class=HTMLResponse)
+    async def unlock_page(
+        request: Request,
+        next: str = Query(default="/"),
+        error: int = Query(default=0),
+    ) -> HTMLResponse:
+        safe_next = next if next.startswith("/") and not next.startswith("//") else "/"
+        return templates.TemplateResponse(
+            request=request,
+            name="unlock.html",
+            context={"next_url": safe_next, "error": bool(error)},
+        )
+
+    @app.post("/unlock")
+    async def unlock_submit(
+        request: Request,
+        passcode: str = Form(...),
+        next: str = Form("/"),
+    ) -> RedirectResponse:
+        safe_next = next if next.startswith("/") and not next.startswith("//") else "/"
+        if not cfg.site_passcode.strip() or hmac.compare_digest(passcode.strip(), cfg.site_passcode.strip()):
+            resp = RedirectResponse(url=safe_next, status_code=303)
+            is_https = (
+                request.url.scheme == "https"
+                or request.headers.get("x-forwarded-proto", "").lower() == "https"
+            )
+            resp.set_cookie(
+                key=gate_cookie_name,
+                value=_expected_gate_token(),
+                max_age=60 * 60 * 24 * 30,
+                httponly=True,
+                samesite="lax",
+                secure=is_https,
+            )
+            return resp
+        return RedirectResponse(url=f"/unlock?error=1&next={safe_next}", status_code=303)
 
     def _category_order() -> list[CategoryConfig]:
         return list(manifest.categories.values())

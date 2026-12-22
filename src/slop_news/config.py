@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str = Field(default="", alias="TELEGRAM_CHAT_ID")
+    site_passcode: str = Field(default="", alias="SITE_PASSCODE")
 
     @property
     def llm_configured(self) -> bool:
