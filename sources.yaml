@@ -21,8 +21,8 @@ categories:
     lookback_hours: 168
   hetzner:
     label: "Hetzner"
-    description: "Hetzner Cloud, dedicated servers, Inference API, status incidents, SDK/CLI releases, and community news."
-    focus_prompt: "Prioritize new Hetzner products/regions/pricing, Inference/Cloud updates, major outages/incidents, and notable community discussions."
+    description: "Hetzner Online GmbH (German cloud compute, VPS, dedicated servers, Inference API, and data centers)."
+    focus_prompt: "ONLY include news about Hetzner Online GmbH — the German cloud compute, VPS, dedicated server, Inference API, and data center company. Strictly REJECT any articles about people, athletes, politicians, or unrelated companies who happen to share the surname Hetzner. Prioritize new products/regions/pricing, Inference/Cloud updates, major outages/incidents, and notable technical discussions."
     lookback_hours: 168
 
 sources:
@@ -255,10 +255,10 @@ sources:
     max_items: 12
     enabled: true
 
-  - name: "Google News: Hetzner"
+  - name: "Google News: Hetzner Cloud"
     category: "hetzner"
     kind: "rss"
-    url: "https://news.google.com/rss/search?q=Hetzner&hl=en&gl=US&ceid=US:en"
+    url: "https://news.google.com/rss/search?q=Hetzner+(Cloud+OR+server+OR+hosting+OR+datacenter+OR+VPS+OR+GPU+OR+inference+OR+Germany)&hl=en&gl=US&ceid=US:en"
     max_items: 12
     enabled: true
 

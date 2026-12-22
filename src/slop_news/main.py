@@ -36,6 +36,7 @@ RETIRED_DEFAULT_URLS = {
     "https://rss.golem.de/rss.php?feed=RSS2.0",
     "https://techcrunch.com/category/artificial-intelligence/feed/",
     "https://www.btc-echo.de/feed/",
+    "https://news.google.com/rss/search?q=Hetzner&hl=en&gl=US&ceid=US:en",
 }
 
 
@@ -96,11 +97,12 @@ def create_app(
 
     # ---------------- Web UI ----------------
 
-    @app.get("/", response_class=HTMLResponse)
-    async def index(
+    async def _render_briefing(
         request: Request,
-        digest_id: int | None = Query(default=None),
-        category: str = Query(default="all"),
+        *,
+        digest_id: int | None,
+        category: str,
+        is_admin: bool,
     ) -> HTMLResponse:
         digests = await db.list_digests(limit=30)
         digest = await db.get_digest(digest_id)
@@ -121,6 +123,8 @@ def create_app(
             name="index.html",
             context={
                 "active_nav": "briefing",
+                "is_admin": is_admin,
+                "base_path": "/admin" if is_admin else "/",
                 "digest": digest,
                 "digests": digests,
                 "markets": markets,
@@ -135,11 +139,27 @@ def create_app(
             },
         )
 
+    @app.get("/", response_class=HTMLResponse)
+    async def index(
+        request: Request,
+        digest_id: int | None = Query(default=None),
+        category: str = Query(default="all"),
+    ) -> HTMLResponse:
+        return await _render_briefing(request, digest_id=digest_id, category=category, is_admin=False)
+
+    @app.get("/admin", response_class=HTMLResponse)
+    async def admin_index(
+        request: Request,
+        digest_id: int | None = Query(default=None),
+        category: str = Query(default="all"),
+    ) -> HTMLResponse:
+        return await _render_briefing(request, digest_id=digest_id, category=category, is_admin=True)
+
     @app.post("/markets/refresh")
     async def refresh_markets_web() -> RedirectResponse:
         snaps = await fetch_market_snapshots()
         await db.save_market_snapshots(snaps)
-        return RedirectResponse(url="/", status_code=303)
+        return RedirectResponse(url="/admin", status_code=303)
 
     @app.get("/sources", response_class=HTMLResponse)
     async def sources_page(request: Request) -> HTMLResponse:
@@ -149,6 +169,7 @@ def create_app(
             name="sources.html",
             context={
                 "active_nav": "sources",
+                "is_admin": True,
                 "sources": sources,
                 "categories": _category_order(),
                 "categories_map": manifest.categories,
@@ -200,10 +221,12 @@ def create_app(
             name="runs.html",
             context={
                 "active_nav": "runs",
+                "is_admin": True,
                 "runs": runs,
                 "is_running": pipeline.is_running,
                 "llm_configured": cfg.llm_configured,
                 "llm_model": cfg.llm_model,
+                "schedule_info": f"{cfg.schedule_time} ({cfg.timezone})" if cfg.schedule_enabled else "Manual only",
             },
         )
 

@@ -228,6 +228,11 @@ sources:
         home = client.get("/")
         assert home.status_code == 200
         assert "Slop News" in home.text
+        assert "Generate Now" not in home.text
+
+        admin = client.get("/admin")
+        assert admin.status_code == 200
+        assert "Generate Now" in admin.text
 
         sources_page = client.get("/sources")
         assert sources_page.status_code == 200

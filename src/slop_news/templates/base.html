@@ -30,18 +30,23 @@
   <header class="border-b border-stone-200 dark:border-stone-800 bg-white/80 dark:bg-stone-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-6">
-        <a href="/" class="flex items-baseline gap-2 group">
+        <a href="{{ '/admin' if is_admin else '/' }}" class="flex items-baseline gap-2 group">
           <span class="font-serif text-2xl font-bold tracking-tight">Slop News</span>
-          <span class="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">zero hype</span>
+          <span class="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
+            {% if is_admin %}admin{% else %}zero hype{% endif %}
+          </span>
         </a>
+        {% if is_admin %}
         <nav class="flex items-center gap-1 text-sm">
-          <a href="/" class="px-3 py-1.5 rounded-md {% if active_nav == 'briefing' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800{% endif %}">Briefing</a>
+          <a href="/admin" class="px-3 py-1.5 rounded-md {% if active_nav == 'briefing' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800{% endif %}">Briefing</a>
           <a href="/sources" class="px-3 py-1.5 rounded-md {% if active_nav == 'sources' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800{% endif %}">Sources</a>
           <a href="/runs" class="px-3 py-1.5 rounded-md {% if active_nav == 'runs' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800{% endif %}">Runs</a>
         </nav>
+        {% endif %}
       </div>
 
       <div class="flex items-center gap-2">
+        {% if is_admin %}
         <form action="/run" method="post">
           <button
             type="submit"
@@ -51,6 +56,7 @@
             {% if is_running %}Generating…{% else %}Generate Now{% endif %}
           </button>
         </form>
+        {% endif %}
         <button
           type="button"
           onclick="toggleTheme()"
@@ -66,8 +72,14 @@
   </main>
 
   <footer class="max-w-5xl mx-auto px-4 sm:px-6 py-8 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 flex flex-wrap justify-between gap-2">
-    <span>Slop News — Desensationalized Briefing</span>
-    <span>Private instance on nbg1</span>
+    <span>Slop News — Desensationalized Daily Briefing</span>
+    <span class="flex items-center gap-3">
+      {% if is_admin %}
+        <a href="/" class="hover:underline">Public view</a>
+      {% else %}
+        <a href="/admin" class="hover:underline">Admin</a>
+      {% endif %}
+    </span>
   </footer>
 
   <script>

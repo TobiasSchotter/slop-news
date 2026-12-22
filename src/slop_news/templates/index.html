@@ -23,11 +23,13 @@
         <button type="button" id="ccy-eur" onclick="setMarketCurrency('EUR')" class="px-2.5 py-1 transition cursor-pointer">€ EUR</button>
         <button type="button" id="ccy-usd" onclick="setMarketCurrency('USD')" class="px-2.5 py-1 transition cursor-pointer">$ USD</button>
       </div>
+      {% if is_admin %}
       <form action="/markets/refresh" method="post">
         <button type="submit" class="text-xs px-2.5 py-1 rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300">
           Refresh prices
         </button>
       </form>
+      {% endif %}
     </div>
   </div>
 
@@ -70,13 +72,19 @@
   <div class="text-center py-20 border border-dashed border-stone-300 dark:border-stone-700 rounded-xl bg-white/60 dark:bg-stone-900/40">
     <h1 class="font-serif text-3xl font-bold mb-3">No briefing generated yet</h1>
     <p class="text-stone-600 dark:text-stone-400 max-w-md mx-auto mb-6">
-      Click <strong>Generate Now</strong> to fetch your RSS feeds &amp; Hacker News sources and build your first calm edition.
+      {% if is_admin %}
+        Click <strong>Generate Now</strong> to fetch your RSS feeds &amp; Hacker News sources and build your first calm edition.
+      {% else %}
+        The first morning edition will appear here shortly.
+      {% endif %}
     </p>
+    {% if is_admin %}
     <form action="/run" method="post">
       <button type="submit" class="px-5 py-2.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-medium">
         Generate First Briefing
       </button>
     </form>
+    {% endif %}
   </div>
 {% else %}
 
@@ -92,7 +100,7 @@
     <div class="flex flex-wrap items-center gap-3 text-sm">
       {% if digests|length > 1 %}
       <select
-        onchange="window.location='/?digest_id=' + this.value + '&category={{ selected_category }}'"
+        onchange="window.location='{{ base_path }}?digest_id=' + this.value + '&category={{ selected_category }}'"
         class="px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
       >
         {% for d in digests %}
@@ -130,7 +138,7 @@
   <!-- Category Filter Tabs -->
   <div class="flex flex-wrap items-center gap-2 mb-8">
     <a
-      href="/?digest_id={{ digest.id }}&category=all"
+      href="{{ base_path }}?digest_id={{ digest.id }}&category=all"
       class="px-3.5 py-1.5 rounded-full text-sm transition {% if selected_category == 'all' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}bg-stone-200/70 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700{% endif %}"
     >
       All ({{ digest.total_selected }})
@@ -138,7 +146,7 @@
     {% for cat in categories %}
       {% set cnt = category_counts.get(cat.slug, 0) %}
       <a
-        href="/?digest_id={{ digest.id }}&category={{ cat.slug }}"
+        href="{{ base_path }}?digest_id={{ digest.id }}&category={{ cat.slug }}"
         class="px-3.5 py-1.5 rounded-full text-sm transition {% if selected_category == cat.slug %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}bg-stone-200/70 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700{% endif %}"
       >
         {{ cat.label }} ({{ cnt }})

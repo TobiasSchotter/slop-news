@@ -13,7 +13,7 @@ services:
       MAX_ITEMS_PER_CATEGORY: "${MAX_ITEMS_PER_CATEGORY:-8}"
       LOOKBACK_HOURS: "${LOOKBACK_HOURS:-36}"
       SCHEDULE_ENABLED: "${SCHEDULE_ENABLED:-true}"
-      SCHEDULE_TIME: "${SCHEDULE_TIME:-06:30}"
+      SCHEDULE_TIME: "${SCHEDULE_TIME:-07:00}"
       TIMEZONE: "${TIMEZONE:-Europe/Berlin}"
       DATABASE_PATH: "/app/data/slop_news.db"
       SOURCES_FILE: "/app/sources.yaml"

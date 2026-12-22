@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     lookback_hours: int = Field(default=36, alias="LOOKBACK_HOURS")
 
     schedule_enabled: bool = Field(default=True, alias="SCHEDULE_ENABLED")
-    schedule_time: str = Field(default="06:30", alias="SCHEDULE_TIME")
+    schedule_time: str = Field(default="07:00", alias="SCHEDULE_TIME")
     timezone: str = Field(default="Europe/Berlin", alias="TIMEZONE")
 
     database_path: Path = Field(default=Path("data/slop_news.db"), alias="DATABASE_PATH")
