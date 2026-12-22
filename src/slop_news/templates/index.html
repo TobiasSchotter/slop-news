@@ -176,11 +176,17 @@
                 {% endif %}
               </div>
               <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-medium">
+                <span
+                  title="Editorial importance score (1–10): how genuinely informative and impactful the AI rated this story."
+                  class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-medium cursor-help"
+                >
                   Signal {{ item.score }}/10
                 </span>
                 {% if item.slop_score >= 4 %}
-                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <span
+                  title="Clickbait rating (0–10) of the original headline before it was rewritten into neutral prose."
+                  class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 cursor-help"
+                >
                   Slop stripped {{ item.slop_score }}/10
                 </span>
                 {% endif %}
