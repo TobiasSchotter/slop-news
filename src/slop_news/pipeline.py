@@ -13,7 +13,7 @@ from slop_news.config import CategoryConfig, Settings
 from slop_news.curator import NewsCurator
 from slop_news.db import Database
 from slop_news.fetcher import fetch_all_sources
-from slop_news.markets import fetch_market_snapshots
+from slop_news.markets import fetch_market_snapshots, fetch_sp500_heatmap
 
 logger = logging.getLogger(__name__)
 
@@ -51,15 +51,17 @@ class BriefingPipeline:
                     for slug, cfg in self.categories.items()
                     if cfg.lookback_hours is not None
                 }
-                (fetched_items, status_by_source), market_snaps = await asyncio.gather(
+                (fetched_items, status_by_source), market_snaps, sp500_heatmap = await asyncio.gather(
                     fetch_all_sources(
                         sources,
                         lookback_hours=self.settings.lookback_hours,
                         category_lookback=category_lookback,
                     ),
                     fetch_market_snapshots(),
+                    fetch_sp500_heatmap(),
                 )
                 await self.db.save_market_snapshots(market_snaps)
+                await self.db.save_sp500_heatmap(sp500_heatmap)
                 for src_id, err in status_by_source.items():
                     await self.db.update_source_fetch_status(src_id, err)
 
@@ -99,6 +101,7 @@ class BriefingPipeline:
                     "raw_new": inserted_raw,
                     "selected": len(curated_items),
                     "markets_updated": len(market_snaps),
+                    "sp500_updated": len(sp500_heatmap.get("items", [])),
                     "model_used": model_used,
                     "prompt_tokens": self.curator.usage["prompt_tokens"],
                     "completion_tokens": self.curator.usage["completion_tokens"],

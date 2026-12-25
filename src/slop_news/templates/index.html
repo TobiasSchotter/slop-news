@@ -8,24 +8,34 @@
 {% endif %}
 
 <!-- Daily Markets Snapshot (0 LLM tokens) -->
-<section class="mb-8">
+<section class="mb-6">
   <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
     <div class="flex items-baseline gap-2">
       <h2 class="text-xs font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400">
-        Markets · 30-Day Trend
+        Markets · <span id="mkt-tf-heading">1D</span>
       </h2>
       {% if markets %}
       <span class="text-xs text-stone-400">Updated {{ markets[0].fetched_at[:16].replace('T', ' ') }} UTC</span>
       {% endif %}
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="inline-flex rounded-md border border-stone-300 dark:border-stone-700 overflow-hidden text-xs font-medium" role="group" aria-label="Market timeframe">
+        {% for tf in ['1h', '1d', '1w', '1m', '3m', '1y', '5y'] %}
+        <button
+          type="button"
+          id="tf-{{ tf }}"
+          onclick="setMarketTimeframe('{{ tf }}')"
+          class="px-2 py-1 uppercase transition cursor-pointer"
+        >{{ tf }}</button>
+        {% endfor %}
+      </div>
       <div class="inline-flex rounded-md border border-stone-300 dark:border-stone-700 overflow-hidden text-xs font-medium">
         <button type="button" id="ccy-eur" onclick="setMarketCurrency('EUR')" class="px-2.5 py-1 transition cursor-pointer">€ EUR</button>
         <button type="button" id="ccy-usd" onclick="setMarketCurrency('USD')" class="px-2.5 py-1 transition cursor-pointer">$ USD</button>
       </div>
       {% if is_admin %}
       <form action="/markets/refresh" method="post">
-        <button type="submit" class="text-xs px-2.5 py-1 rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300">
+        <button type="submit" class="text-xs px-2.5 py-1 rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 cursor-pointer">
           Refresh prices
         </button>
       </form>
@@ -40,19 +50,26 @@
     <div class="p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
       <div class="flex items-start justify-between gap-2 mb-1">
         <div>
-          <div class="text-xs font-medium text-stone-500 dark:text-stone-400">{{ m.label }}</div>
-          <div id="mkt-price-{{ loop.index0 }}" class="text-xl font-bold tracking-tight tabular-nums">
+          <div class="flex items-center gap-1.5">
+            {% if m.category %}
+            <span class="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400">{{ m.category }}</span>
+            {% endif %}
+            <span class="text-xs font-medium text-stone-600 dark:text-stone-300">{{ m.label }}</span>
+          </div>
+          <div id="mkt-price-{{ loop.index0 }}" class="text-xl font-bold tracking-tight tabular-nums mt-0.5">
             {% if m.is_currency %}€{{ "{:,.{}f}".format(m.price * m.usd_to_eur, m.decimals) }}{% else %}{{ "{:,.{}f}".format(m.price, m.decimals) }}{% endif %}
           </div>
         </div>
-        <span class="text-xs font-semibold px-2 py-0.5 rounded tabular-nums {% if up %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300{% endif %}">
-          {% if up %}+{% endif %}{{ "%.2f"|format(m.change_1d_pct) }}% 1d
+        <span id="mkt-badge-{{ loop.index0 }}" class="text-xs font-semibold px-2 py-0.5 rounded tabular-nums shrink-0 {% if up %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300{% endif %}">
+          {% if up %}+{% endif %}{{ "%.2f"|format(m.change_1d_pct) }}% 1D
         </span>
       </div>
       <div class="text-[11px] text-stone-400 mb-2 tabular-nums">
-        <span id="mkt-unit-{{ loop.index0 }}">{% if m.is_currency %}{{ m.unit.replace('USD', 'EUR') }}{% else %}{{ m.unit }}{% endif %}</span> · 30d:
-        <span class="{% if m.change_30d_pct >= 0 %}text-emerald-700 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">
-          {% if m.change_30d_pct >= 0 %}+{% endif %}{{ "%.2f"|format(m.change_30d_pct) }}%
+        <span id="mkt-unit-{{ loop.index0 }}">{% if m.is_currency %}{{ m.unit.replace('USD', 'EUR') }}{% else %}{{ m.unit }}{% endif %}</span>
+        · <span id="mkt-sub-{{ loop.index0 }}">30d:
+          <span class="{% if m.change_30d_pct >= 0 %}text-emerald-700 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">
+            {% if m.change_30d_pct >= 0 %}+{% endif %}{{ "%.2f"|format(m.change_30d_pct) }}%
+          </span>
         </span>
       </div>
       <div class="h-20">
@@ -63,7 +80,43 @@
   </div>
   {% else %}
   <div class="p-4 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-xs text-stone-500">
-    No market prices cached yet — click <strong>Refresh prices</strong> above to load Gold, Bitcoin, S&amp;P 500, and Alphabet charts.
+    No market prices cached yet — click <strong>Refresh prices</strong> above to load S&amp;P 500, Alphabet, Bitcoin, and Gold charts.
+  </div>
+  {% endif %}
+</section>
+
+<!-- S&P 500 Sector Treemap Heatmap -->
+<section class="mb-8">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+    <div class="flex items-baseline gap-2">
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400">
+        S&amp;P 500 Heatmap
+      </h2>
+      {% if sp500_heatmap and sp500_heatmap['items'] %}
+      <span class="text-xs text-stone-400">{{ sp500_heatmap['items']|length }} companies · sized by market cap</span>
+      {% endif %}
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="inline-flex rounded-md border border-stone-300 dark:border-stone-700 overflow-hidden text-xs font-medium" role="group" aria-label="S&P 500 heatmap timeframe">
+        <button type="button" id="sp500-tf-1d" onclick="setSp500Timeframe('1d')" class="px-2.5 py-1 transition cursor-pointer">1D</button>
+        <button type="button" id="sp500-tf-1w" onclick="setSp500Timeframe('1w')" class="px-2.5 py-1 transition cursor-pointer">1W</button>
+        <button type="button" id="sp500-tf-1m" onclick="setSp500Timeframe('1m')" class="px-2.5 py-1 transition cursor-pointer">1M</button>
+      </div>
+    </div>
+  </div>
+
+  {% if sp500_heatmap and sp500_heatmap['items'] %}
+  <div class="rounded-xl overflow-hidden border border-stone-800 bg-[#181b22] shadow-sm">
+    <div id="sp500-treemap" class="relative w-full h-[380px] sm:h-[460px] select-none overflow-hidden"></div>
+    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#14171d] border-t border-stone-800 text-[11px] text-stone-400">
+      <span>Hover any tile for 1D / 1W / 1M performance</span>
+      <div id="sp500-legend" class="flex items-center gap-0.5 font-mono text-[10px] font-semibold text-white"></div>
+    </div>
+  </div>
+  <div id="sp500-tooltip" class="fixed z-50 pointer-events-none hidden px-3 py-2 rounded-lg bg-stone-950/95 border border-stone-700 text-stone-100 text-xs shadow-xl backdrop-blur-sm min-w-[180px]"></div>
+  {% else %}
+  <div class="p-4 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-xs text-stone-500">
+    S&amp;P 500 heatmap not cached yet — click <strong>Refresh prices</strong> in Admin to load the sector matrix.
   </div>
   {% endif %}
 </section>
@@ -100,7 +153,7 @@
     <div class="flex flex-wrap items-center gap-3 text-sm">
       {% if digests|length > 1 %}
       <select
-        onchange="window.location='{{ base_path }}?digest_id=' + this.value + '&category={{ selected_category }}'"
+        onchange="window.location='{{ base_path }}?digest_id=' + this.value + '&category=' + encodeURIComponent(activeNewsCategory)"
         class="px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
       >
         {% for d in digests %}
@@ -139,6 +192,8 @@
   <div class="flex flex-wrap items-center gap-2 mb-8">
     <a
       href="{{ base_path }}?digest_id={{ digest.id }}&category=all"
+      data-category-tab="all"
+      onclick="return selectNewsCategory(event, 'all')"
       class="px-3.5 py-1.5 rounded-full text-sm transition {% if selected_category == 'all' %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}bg-stone-200/70 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700{% endif %}"
     >
       All ({{ digest.total_selected }})
@@ -147,6 +202,8 @@
       {% set cnt = category_counts.get(cat.slug, 0) %}
       <a
         href="{{ base_path }}?digest_id={{ digest.id }}&category={{ cat.slug }}"
+        data-category-tab="{{ cat.slug }}"
+        onclick="return selectNewsCategory(event, '{{ cat.slug }}')"
         class="px-3.5 py-1.5 rounded-full text-sm transition {% if selected_category == cat.slug %}bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-medium{% else %}bg-stone-200/70 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700{% endif %}"
       >
         {{ cat.label }} ({{ cnt }})
@@ -159,7 +216,7 @@
     {% for cat in categories %}
       {% set items = grouped_items.get(cat.slug, []) %}
       {% if items %}
-      <section>
+      <section data-news-category="{{ cat.slug }}" class="{% if selected_category != 'all' and selected_category != cat.slug %}hidden{% endif %}">
         <div class="flex items-baseline justify-between mb-4 pb-2 border-b border-stone-200 dark:border-stone-800">
           <h2 class="font-serif text-2xl font-bold">{{ cat.label }}</h2>
           <span class="text-xs text-stone-500">{{ items|length }} selected</span>
@@ -231,20 +288,81 @@
       </section>
       {% endif %}
     {% endfor %}
+    <div id="news-empty-category" class="hidden py-10 text-center text-sm text-stone-500 border border-dashed border-stone-300 dark:border-stone-700 rounded-xl">
+      No stories selected in this category for this edition.
+    </div>
   </div>
 {% endif %}
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script>
+  let activeNewsCategory = {{ selected_category | tojson }};
+  const CAT_TAB_ACTIVE = ['bg-stone-900', 'text-white', 'dark:bg-stone-100', 'dark:text-stone-900', 'font-medium'];
+  const CAT_TAB_IDLE = ['bg-stone-200/70', 'dark:bg-stone-800', 'hover:bg-stone-300', 'dark:hover:bg-stone-700'];
+
+  function selectNewsCategory(evt, slug) {
+    if (evt && (evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || evt.button !== 0)) {
+      return true;
+    }
+    if (evt) evt.preventDefault();
+    activeNewsCategory = slug;
+
+    document.querySelectorAll('[data-category-tab]').forEach(el => {
+      const isActive = el.getAttribute('data-category-tab') === slug;
+      el.classList.remove(...CAT_TAB_ACTIVE, ...CAT_TAB_IDLE);
+      el.classList.add(...(isActive ? CAT_TAB_ACTIVE : CAT_TAB_IDLE));
+    });
+
+    let visibleCount = 0;
+    document.querySelectorAll('section[data-news-category]').forEach(sec => {
+      const show = slug === 'all' || sec.getAttribute('data-news-category') === slug;
+      sec.classList.toggle('hidden', !show);
+      if (show) visibleCount++;
+    });
+
+    const emptyEl = document.getElementById('news-empty-category');
+    if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+
+    if (window.history && window.history.replaceState) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('category', slug);
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+    return false;
+  }
+
   function toggleAllSlop(show) {
     document.querySelectorAll('.slop-original').forEach(el => {
       el.classList.toggle('hidden', !show);
     });
   }
 
+  // ===================== Multi-Timeframe Markets =====================
   const marketsData = {{ markets | tojson }};
   const marketCharts = [];
+  const TIMEFRAMES = ['1h', '1d', '1w', '1m', '3m', '1y', '5y'];
+  const TF_LABELS = {
+    '1h': '1-Hour Trend',
+    '1d': '1-Day Trend',
+    '1w': '1-Week Trend',
+    '1m': '1-Month Trend',
+    '3m': '3-Month Trend',
+    '1y': '1-Year Trend',
+    '5y': '5-Year Trend',
+  };
+
   let activeCurrency = localStorage.getItem('market_currency') || 'EUR';
+  let activeTimeframe = localStorage.getItem('market_timeframe') || '1d';
+  if (!TIMEFRAMES.includes(activeTimeframe)) activeTimeframe = '1d';
+
+  const BTN_ACTIVE = ['bg-stone-900', 'text-white', 'dark:bg-stone-100', 'dark:text-stone-900'];
+  const BTN_IDLE = ['bg-white', 'dark:bg-stone-900', 'text-stone-600', 'dark:text-stone-300'];
+
+  function styleToggleBtn(el, isActive) {
+    if (!el) return;
+    el.classList.remove(...BTN_ACTIVE, ...BTN_IDLE);
+    el.classList.add(...(isActive ? BTN_ACTIVE : BTN_IDLE));
+  }
 
   function formatMarketVal(m, rawVal, ccy) {
     const mult = (m.is_currency && ccy === 'EUR') ? (m.usd_to_eur || 0.92) : 1.0;
@@ -257,34 +375,74 @@
     return (ccy === 'EUR' ? '€' : '$') + formatted;
   }
 
-  function renderMarkets(ccy) {
-    const eurBtn = document.getElementById('ccy-eur');
-    const usdBtn = document.getElementById('ccy-usd');
-    if (eurBtn && usdBtn) {
-      const activeCls = ['bg-stone-900', 'text-white', 'dark:bg-stone-100', 'dark:text-stone-900'];
-      const idleCls = ['bg-white', 'dark:bg-stone-900', 'text-stone-600', 'dark:text-stone-300'];
-      eurBtn.classList.remove(...activeCls, ...idleCls);
-      usdBtn.classList.remove(...activeCls, ...idleCls);
-      eurBtn.classList.add(...(ccy === 'EUR' ? activeCls : idleCls));
-      usdBtn.classList.add(...(ccy === 'USD' ? activeCls : idleCls));
+  function getSeriesFor(m, tf) {
+    const map = m.series || {};
+    if (map[tf] && map[tf].closes && map[tf].closes.length) {
+      return { key: tf, ...map[tf] };
     }
+    if (map['1m'] && map['1m'].closes && map['1m'].closes.length) {
+      return { key: '1m', ...map['1m'] };
+    }
+    return {
+      key: '1m',
+      labels: m.dates || [],
+      closes: m.closes || [],
+      change_pct: m.change_30d_pct || 0,
+    };
+  }
+
+  function formatSignedPct(val) {
+    const n = Number(val || 0);
+    return (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+  }
+
+  function renderMarkets(ccy, tf) {
+    styleToggleBtn(document.getElementById('ccy-eur'), ccy === 'EUR');
+    styleToggleBtn(document.getElementById('ccy-usd'), ccy === 'USD');
+    TIMEFRAMES.forEach(k => styleToggleBtn(document.getElementById('tf-' + k), k === tf));
+
+    const heading = document.getElementById('mkt-tf-heading');
+    if (heading) heading.textContent = TF_LABELS[tf] || tf.toUpperCase();
 
     if (!Array.isArray(marketsData) || !window.Chart) return;
     marketsData.forEach((m, idx) => {
+      const ser = getSeriesFor(m, tf);
+      const pct = Number(ser.change_pct || 0);
+      const up = pct >= 0;
+
       const priceEl = document.getElementById('mkt-price-' + idx);
       const unitEl = document.getElementById('mkt-unit-' + idx);
+      const badgeEl = document.getElementById('mkt-badge-' + idx);
+      const subEl = document.getElementById('mkt-sub-' + idx);
+
       if (priceEl) priceEl.textContent = formatMarketVal(m, m.price, ccy);
       if (unitEl) {
         unitEl.textContent = m.is_currency
           ? (ccy === 'EUR' ? m.unit.replace('USD', 'EUR') : m.unit)
           : m.unit;
       }
+      if (badgeEl) {
+        badgeEl.textContent = `${formatSignedPct(pct)} ${ser.key.toUpperCase()}`;
+        badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded tabular-nums shrink-0 ' + (
+          up
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+            : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+        );
+      }
+      if (subEl) {
+        const refKey = (ser.key === '1d') ? '1m' : '1d';
+        const refSer = (m.series && m.series[refKey])
+          ? m.series[refKey].change_pct
+          : (refKey === '1d' ? m.change_1d_pct : m.change_30d_pct);
+        const refUp = Number(refSer || 0) >= 0;
+        const refCls = refUp ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400';
+        subEl.innerHTML = `${refKey.toUpperCase()}: <span class="${refCls}">${formatSignedPct(refSer)}</span>`;
+      }
 
       const canvas = document.getElementById('mkt-chart-' + idx);
-      if (!canvas || !m.closes || !m.closes.length) return;
+      if (!canvas || !ser.closes || !ser.closes.length) return;
       const mult = (m.is_currency && ccy === 'EUR') ? (m.usd_to_eur || 0.92) : 1.0;
-      const series = m.closes.map(v => Number((v * mult).toFixed(m.decimals)));
-      const up = m.change_30d_pct >= 0;
+      const values = ser.closes.map(v => Number((v * mult).toFixed(m.decimals)));
       const lineColor = up ? '#059669' : '#dc2626';
       const fillColor = up ? 'rgba(5, 150, 105, 0.12)' : 'rgba(220, 38, 38, 0.12)';
 
@@ -294,14 +452,14 @@
       marketCharts[idx] = new Chart(canvas, {
         type: 'line',
         data: {
-          labels: m.dates,
+          labels: ser.labels,
           datasets: [{
-            data: series,
+            data: values,
             borderColor: lineColor,
             backgroundColor: fillColor,
             borderWidth: 2,
             fill: true,
-            tension: 0.25,
+            tension: 0.2,
             pointRadius: 0,
             pointHoverRadius: 4,
           }]
@@ -338,9 +496,307 @@
   function setMarketCurrency(ccy) {
     activeCurrency = ccy;
     localStorage.setItem('market_currency', ccy);
-    renderMarkets(ccy);
+    renderMarkets(activeCurrency, activeTimeframe);
   }
 
-  renderMarkets(activeCurrency);
+  function setMarketTimeframe(tf) {
+    activeTimeframe = tf;
+    localStorage.setItem('market_timeframe', tf);
+    renderMarkets(activeCurrency, activeTimeframe);
+  }
+
+  renderMarkets(activeCurrency, activeTimeframe);
+
+  // ===================== S&P 500 Squarified Treemap =====================
+  const sp500Data = {{ sp500_heatmap | tojson }};
+  let sp500Tf = localStorage.getItem('sp500_timeframe') || '1d';
+  if (!['1d', '1w', '1m'].includes(sp500Tf)) sp500Tf = '1d';
+
+  const SP500_MAX_SCALE = { '1d': 3, '1w': 6, '1m': 12 };
+  const COLOR_STOPS = [
+    { t: -1.0, rgb: [246, 53, 56] },   // -max% bright red
+    { t: -0.66, rgb: [191, 64, 69] },  // medium red
+    { t: -0.33, rgb: [139, 68, 78] },  // dark red
+    { t: 0.0, rgb: [65, 69, 84] },     // neutral slate
+    { t: 0.33, rgb: [53, 118, 78] },   // dark green
+    { t: 0.66, rgb: [47, 158, 79] },   // medium green
+    { t: 1.0, rgb: [48, 204, 90] },    // +max% bright green
+  ];
+
+  function heatColor(pct, maxAbs) {
+    const t = Math.max(-1, Math.min(1, Number(pct || 0) / maxAbs));
+    for (let i = 0; i < COLOR_STOPS.length - 1; i++) {
+      const a = COLOR_STOPS[i];
+      const b = COLOR_STOPS[i + 1];
+      if (t >= a.t && t <= b.t) {
+        const f = (t - a.t) / (b.t - a.t || 1);
+        const r = Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * f);
+        const g = Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * f);
+        const bl = Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * f);
+        return `rgb(${r}, ${g}, ${bl})`;
+      }
+    }
+    return 'rgb(65, 69, 84)';
+  }
+
+  // Squarified treemap layout (Bruls, Huizing, van Wijk)
+  function squarify(items, x, y, w, h) {
+    const result = [];
+    if (!items.length || w <= 0 || h <= 0) return result;
+    const total = items.reduce((s, it) => s + it._val, 0);
+    if (total <= 0) return result;
+
+    const areaScale = (w * h) / total;
+    const remaining = items
+      .slice()
+      .sort((a, b) => b._val - a._val)
+      .map(it => ({ ...it, _area: it._val * areaScale }));
+
+    let rx = x, ry = y, rw = w, rh = h;
+
+    function worstAspect(row, side) {
+      if (!row.length || side <= 0) return Infinity;
+      const sum = row.reduce((s, it) => s + it._area, 0);
+      if (sum <= 0) return Infinity;
+      let maxA = 0, minA = Infinity;
+      for (const it of row) {
+        if (it._area > maxA) maxA = it._area;
+        if (it._area < minA) minA = it._area;
+      }
+      const s2 = side * side;
+      return Math.max((s2 * maxA) / (sum * sum), (sum * sum) / (s2 * (minA || 1e-6)));
+    }
+
+    function layoutRow(row) {
+      const sum = row.reduce((s, it) => s + it._area, 0);
+      if (rw >= rh) {
+        const colW = rh > 0 ? sum / rh : 0;
+        let cy = ry;
+        for (const it of row) {
+          const ch = colW > 0 ? it._area / colW : 0;
+          result.push({ item: it, x: rx, y: cy, w: colW, h: ch });
+          cy += ch;
+        }
+        rx += colW;
+        rw = Math.max(0, rw - colW);
+      } else {
+        const rowH = rw > 0 ? sum / rw : 0;
+        let cx = rx;
+        for (const it of row) {
+          const cw = rowH > 0 ? it._area / rowH : 0;
+          result.push({ item: it, x: cx, y: ry, w: cw, h: rowH });
+          cx += cw;
+        }
+        ry += rowH;
+        rh = Math.max(0, rh - rowH);
+      }
+    }
+
+    let row = [];
+    for (const it of remaining) {
+      const side = Math.min(rw, rh);
+      if (!row.length || worstAspect([...row, it], side) <= worstAspect(row, side)) {
+        row.push(it);
+      } else {
+        layoutRow(row);
+        row = [it];
+      }
+    }
+    if (row.length) layoutRow(row);
+    return result;
+  }
+
+  function renderSp500Legend(maxAbs) {
+    const legend = document.getElementById('sp500-legend');
+    if (!legend) return;
+    const steps = [-maxAbs, -(maxAbs * 2 / 3), -(maxAbs / 3), 0, (maxAbs / 3), (maxAbs * 2 / 3), maxAbs];
+    legend.innerHTML = steps.map(v => {
+      const label = v === 0 ? '0%' : (v > 0 ? `+${Math.round(v)}%` : `${Math.round(v)}%`);
+      return `<span class="px-1.5 py-0.5 rounded-[2px]" style="background:${heatColor(v, maxAbs)}">${label}</span>`;
+    }).join('');
+  }
+
+  function renderSp500Heatmap() {
+    ['1d', '1w', '1m'].forEach(k => styleToggleBtn(document.getElementById('sp500-tf-' + k), k === sp500Tf));
+    const container = document.getElementById('sp500-treemap');
+    const tooltip = document.getElementById('sp500-tooltip');
+    if (!container || !sp500Data || !Array.isArray(sp500Data.items) || !sp500Data.items.length) return;
+
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (width < 40 || height < 40) return;
+
+    const maxAbs = SP500_MAX_SCALE[sp500Tf] || 3;
+    const field = 'change_' + sp500Tf;
+    renderSp500Legend(maxAbs);
+
+    // Group stocks by sector
+    const bySector = new Map();
+    for (const st of sp500Data.items) {
+      if (!bySector.has(st.sector)) bySector.set(st.sector, []);
+      bySector.get(st.sector).push({ ...st, _val: Math.max(10, Number(st.weight || 50)) });
+    }
+
+    const sectors = Array.from(bySector.entries()).map(([name, stocks]) => ({
+      name,
+      stocks,
+      _val: stocks.reduce((s, it) => s + it._val, 0),
+    }));
+
+    const sectorRects = squarify(sectors, 0, 0, width, height);
+    const frag = document.createDocumentFragment();
+
+    for (const sr of sectorRects) {
+      const secDiv = document.createElement('div');
+      secDiv.style.position = 'absolute';
+      secDiv.style.left = `${sr.x}px`;
+      secDiv.style.top = `${sr.y}px`;
+      secDiv.style.width = `${sr.w}px`;
+      secDiv.style.height = `${sr.h}px`;
+      secDiv.style.boxSizing = 'border-box';
+      secDiv.style.border = '1.5px solid #12151b';
+      secDiv.style.background = '#181b22';
+      secDiv.style.overflow = 'hidden';
+
+      const headerH = sr.h > 42 && sr.w > 48 ? 16 : 0;
+      if (headerH) {
+        const hdr = document.createElement('div');
+        hdr.textContent = sr.item.name.toUpperCase();
+        hdr.style.height = `${headerH}px`;
+        hdr.style.lineHeight = `${headerH}px`;
+        hdr.style.padding = '0 4px';
+        hdr.style.fontSize = '9.5px';
+        hdr.style.fontWeight = '700';
+        hdr.style.letterSpacing = '0.04em';
+        hdr.style.color = '#d6d3d1';
+        hdr.style.background = '#1b1f28';
+        hdr.style.whiteSpace = 'nowrap';
+        hdr.style.overflow = 'hidden';
+        hdr.style.textOverflow = 'ellipsis';
+        secDiv.appendChild(hdr);
+      }
+
+      const innerW = Math.max(0, sr.w - 3);
+      const innerH = Math.max(0, sr.h - headerH - 3);
+      const stockRects = squarify(sr.item.stocks, 0, headerH, innerW, innerH);
+
+      for (const tr of stockRects) {
+        const st = tr.item;
+        const pct = Number(st[field] || 0);
+        const tile = document.createElement('div');
+        tile.style.position = 'absolute';
+        tile.style.left = `${tr.x}px`;
+        tile.style.top = `${tr.y}px`;
+        tile.style.width = `${tr.w}px`;
+        tile.style.height = `${tr.h}px`;
+        tile.style.boxSizing = 'border-box';
+        tile.style.border = '0.5px solid rgba(18, 21, 27, 0.85)';
+        tile.style.background = heatColor(pct, maxAbs);
+        tile.style.display = 'flex';
+        tile.style.flexDirection = 'column';
+        tile.style.alignItems = 'center';
+        tile.style.justifyContent = 'center';
+        tile.style.textAlign = 'center';
+        tile.style.overflow = 'hidden';
+        tile.style.color = '#ffffff';
+        tile.style.cursor = 'default';
+        tile.style.transition = 'filter 120ms ease';
+
+        const minDim = Math.min(tr.w, tr.h);
+        if (tr.w >= 26 && tr.h >= 16) {
+          const symSize = Math.max(8, Math.min(24, Math.floor(Math.min(tr.w / (st.symbol.length * 0.82), tr.h * 0.36))));
+          const symEl = document.createElement('div');
+          symEl.textContent = st.symbol;
+          symEl.style.fontSize = `${symSize}px`;
+          symEl.style.fontWeight = '700';
+          symEl.style.lineHeight = '1.08';
+          symEl.style.textShadow = '0 1px 2px rgba(0,0,0,0.45)';
+          tile.appendChild(symEl);
+
+          if (tr.w >= 34 && tr.h >= 28) {
+            const pctSize = Math.max(8, Math.min(14, Math.floor(symSize * 0.65)));
+            const pctEl = document.createElement('div');
+            pctEl.textContent = formatSignedPct(pct);
+            pctEl.style.fontSize = `${pctSize}px`;
+            pctEl.style.fontWeight = '500';
+            pctEl.style.lineHeight = '1.15';
+            pctEl.style.opacity = '0.95';
+            pctEl.style.textShadow = '0 1px 2px rgba(0,0,0,0.45)';
+            tile.appendChild(pctEl);
+          }
+        } else if (minDim >= 14) {
+          const tiny = document.createElement('div');
+          tiny.textContent = st.symbol;
+          tiny.style.fontSize = '7.5px';
+          tiny.style.fontWeight = '700';
+          tile.appendChild(tiny);
+        }
+
+        tile.addEventListener('mouseenter', () => {
+          tile.style.filter = 'brightness(1.18)';
+          if (!tooltip) return;
+          const fmt = v => {
+            const cls = v >= 0 ? 'text-emerald-400' : 'text-red-400';
+            return `<span class="${cls} font-semibold tabular-nums">${formatSignedPct(v)}</span>`;
+          };
+          tooltip.innerHTML = `
+            <div class="flex items-baseline justify-between gap-3 mb-0.5">
+              <span class="font-bold text-sm">${st.symbol}</span>
+              <span class="tabular-nums text-stone-300">$${Number(st.price).toFixed(2)}</span>
+            </div>
+            <div class="text-stone-300 mb-1">${st.name}</div>
+            <div class="text-[10px] uppercase tracking-wider text-stone-400 mb-1.5">${st.sector}</div>
+            <div class="grid grid-cols-3 gap-2 pt-1.5 border-t border-stone-800 text-[11px]">
+              <div><div class="text-stone-400 text-[10px]">1D</div>${fmt(st.change_1d)}</div>
+              <div><div class="text-stone-400 text-[10px]">1W</div>${fmt(st.change_1w)}</div>
+              <div><div class="text-stone-400 text-[10px]">1M</div>${fmt(st.change_1m)}</div>
+            </div>
+          `;
+          tooltip.classList.remove('hidden');
+        });
+
+        tile.addEventListener('mousemove', e => {
+          if (!tooltip) return;
+          const pad = 14;
+          const tw = tooltip.offsetWidth || 200;
+          const th = tooltip.offsetHeight || 110;
+          let lx = e.clientX + pad;
+          let ly = e.clientY + pad;
+          if (lx + tw > window.innerWidth - 8) lx = e.clientX - tw - pad;
+          if (ly + th > window.innerHeight - 8) ly = e.clientY - th - pad;
+          tooltip.style.left = `${lx}px`;
+          tooltip.style.top = `${ly}px`;
+        });
+
+        tile.addEventListener('mouseleave', () => {
+          tile.style.filter = '';
+          if (tooltip) tooltip.classList.add('hidden');
+        });
+
+        secDiv.appendChild(tile);
+      }
+
+      frag.appendChild(secDiv);
+    }
+
+    container.innerHTML = '';
+    container.appendChild(frag);
+  }
+
+  function setSp500Timeframe(tf) {
+    sp500Tf = tf;
+    localStorage.setItem('sp500_timeframe', tf);
+    renderSp500Heatmap();
+  }
+
+  const sp500El = document.getElementById('sp500-treemap');
+  if (sp500El) {
+    renderSp500Heatmap();
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => renderSp500Heatmap()).observe(sp500El);
+    } else {
+      window.addEventListener('resize', renderSp500Heatmap);
+    }
+  }
 </script>
 {% endblock %}

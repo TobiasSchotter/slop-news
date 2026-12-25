@@ -9,12 +9,19 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from slop_news.config import CategoryConfig, Settings, SourceSeed
+from slop_news.config import CategoryConfig, Settings, SourceSeed, load_sources_manifest
 from slop_news.curator import NewsCurator, extract_json_payload, rank_candidates
 from slop_news.db import Database, SourceRecord
 from slop_news.fetcher import canonicalize_url, deduplicate_items, fetch_rss_source
 from slop_news.main import create_app
-from slop_news.markets import MarketAsset, parse_yahoo_chart
+from slop_news.markets import (
+    DEFAULT_ASSETS,
+    MarketAsset,
+    SP500Constituent,
+    build_multi_timeframe_snapshot,
+    parse_sp500_constituent_chart,
+    parse_yahoo_chart,
+)
 from slop_news.pipeline import BriefingPipeline
 
 
@@ -181,6 +188,10 @@ async def test_db_and_pipeline_fallback(tmp_path: Path, monkeypatch: pytest.Monk
 
     monkeypatch.setattr("slop_news.pipeline.fetch_all_sources", fake_fetch)
     monkeypatch.setattr("slop_news.pipeline.fetch_market_snapshots", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        "slop_news.pipeline.fetch_sp500_heatmap",
+        AsyncMock(return_value={"fetched_at": "", "count": 0, "items": []}),
+    )
 
     settings = Settings(DATABASE_PATH=tmp_path / "slop.db", SCHEDULE_ENABLED=False)
     pipeline = BriefingPipeline(
@@ -229,6 +240,33 @@ sources:
         assert home.status_code == 200
         assert "Slop News" in home.text
         assert "Generate Now" not in home.text
+
+        # Verify template renders cleanly when S&P 500 heatmap is populated
+        import asyncio
+        asyncio.run(
+            app.state.db.save_sp500_heatmap(
+                {
+                    "fetched_at": "2026-12-22T20:00:00+00:00",
+                    "count": 1,
+                    "items": [
+                        {
+                            "symbol": "AAPL",
+                            "name": "Apple",
+                            "sector": "Technology",
+                            "weight": 3500,
+                            "price": 225.0,
+                            "change_1d": 1.2,
+                            "change_1w": 2.4,
+                            "change_1m": 5.1,
+                        }
+                    ],
+                }
+            )
+        )
+        home_with_heatmap = client.get("/")
+        assert home_with_heatmap.status_code == 200
+        assert "1 companies" in home_with_heatmap.text
+        assert "sp500-treemap" in home_with_heatmap.text
 
         admin = client.get("/admin")
         assert admin.status_code == 200
@@ -338,3 +376,73 @@ def test_passcode_gate_protects_reader_and_unlocks_with_cookie(tmp_path: Path) -
         unlocked = client.get("/")
         assert unlocked.status_code == 200
         assert "Slop News" in unlocked.text
+
+
+def test_default_assets_sorted_etf_stock_btc_gold() -> None:
+    assert [a.symbol for a in DEFAULT_ASSETS] == ["^GSPC", "GOOGL", "BTC-USD", "GC=F"]
+
+
+def test_build_multi_timeframe_snapshot_and_sp500_parser() -> None:
+    asset = DEFAULT_ASSETS[1]  # GOOGL
+    base_ts = 1734000000
+    payload_1d = {
+        "chart": {
+            "result": [
+                {
+                    "meta": {"regularMarketPrice": 205.0, "chartPreviousClose": 200.0},
+                    "timestamp": [base_ts + i * 300 for i in range(20)],
+                    "indicators": {"quote": [{"close": [200.0 + i * 0.25 for i in range(20)]}]},
+                }
+            ]
+        }
+    }
+    payload_1y = {
+        "chart": {
+            "result": [
+                {
+                    "meta": {"regularMarketPrice": 205.0},
+                    "timestamp": [base_ts + i * 86400 for i in range(120)],
+                    "indicators": {"quote": [{"close": [150.0 + i * 0.45 for i in range(120)]}]},
+                }
+            ]
+        }
+    }
+    snap = build_multi_timeframe_snapshot(
+        asset,
+        payload_1d=payload_1d,
+        payload_5d=payload_1d,
+        payload_1y=payload_1y,
+        payload_5y=payload_1y,
+    )
+    for tf in ("1h", "1d", "1w", "1m", "3m", "1y", "5y"):
+        assert tf in snap["series"]
+        assert len(snap["series"][tf]["closes"]) >= 2
+    assert snap["change_1d_pct"] == 2.5
+
+    sp_item = parse_sp500_constituent_chart(
+        SP500Constituent("AAPL", "Apple", "Technology", 3500),
+        {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {"regularMarketPrice": 220.0},
+                        "timestamp": [base_ts + i * 86400 for i in range(10)],
+                        "indicators": {"quote": [{"close": [200.0, 202.0, 204.0, 206.0, 210.0, 212.0, 214.0, 216.0, 218.0, 220.0]}]},
+                    }
+                ]
+            }
+        },
+    )
+    assert sp_item is not None
+    assert sp_item["symbol"] == "AAPL"
+    assert sp_item["change_1m"] == 10.0
+    assert sp_item["change_1d"] == round(((220.0 - 218.0) / 218.0) * 100.0, 2)
+
+
+def test_sources_manifest_categories_and_ordering() -> None:
+    manifest = load_sources_manifest(Path("sources.yaml"))
+    slugs = list(manifest.categories.keys())
+    assert "world" in slugs
+    assert "bikes" not in slugs
+    assert slugs.index("hetzner") < slugs.index("crypto")
+    assert slugs[-1] == "crypto"

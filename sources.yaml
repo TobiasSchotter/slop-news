@@ -2,6 +2,10 @@
 # You can also toggle or add sources directly from the web UI (/sources).
 
 categories:
+  world:
+    label: "World News"
+    description: "The most important global news: major geopolitical events, international crises, diplomacy, elections, and global science or society shifts."
+    focus_prompt: "Ruthlessly prioritize the MOST IMPORTANT global news of the day: major geopolitical developments, international conflicts/ceasefires, landmark elections and policy shifts, major European/US/Asian diplomatic moves, and global crises. Reject local human-interest filler, celebrity gossip, sports, crime blotters, and routine commentary."
   investment:
     label: "Markets & Stocks"
     description: "Major market-moving stock events, index additions/rebalances, IPOs, M&A, macro shifts, and major earnings."
@@ -10,22 +14,67 @@ categories:
     label: "AI & Tech"
     description: "Major AI model & product launches, frontier labs (OpenAI, Anthropic, Google, Meta, Nvidia), developer tools, and major tech shifts."
     focus_prompt: "Ruthlessly prioritize major AI model/product launches (OpenAI, Anthropic, Google, Meta, Nvidia, Apple), major industry deals, significant open-source releases, and high-impact security advisories. Reject minor tutorials, generic AI thinkpieces, and low-impact chatter."
-  crypto:
-    label: "Crypto"
-    description: "Bitcoin, Ethereum, ETF flows, major regulation, institutional moves, protocol upgrades, and major exploits."
-    focus_prompt: "Prioritize Bitcoin/Ethereum market drivers, institutional/ETF flows, major regulatory moves, protocol upgrades, and large security exploits. Strictly reject memecoin shills, price-prediction spam, and sponsored fluff."
-  bikes:
-    label: "Road & Gravel Bikes"
-    description: "New road bike, gravel bike, groupset, wheelset, and cycling tech releases."
-    focus_prompt: "Strongly prioritize NEW road bike, gravel bike, frame, groupset, tire, and cycling tech releases/first rides. Strictly exclude pro race recaps, doping drama, and minor race spoilers."
-    lookback_hours: 168
   hetzner:
     label: "Hetzner"
     description: "Hetzner Online GmbH (German cloud compute, VPS, dedicated servers, Inference API, and data centers)."
     focus_prompt: "ONLY include news about Hetzner Online GmbH — the German cloud compute, VPS, dedicated server, Inference API, and data center company. Strictly REJECT any articles about people, athletes, politicians, or unrelated companies who happen to share the surname Hetzner. Prioritize new products/regions/pricing, Inference/Cloud updates, major outages/incidents, and notable technical discussions."
     lookback_hours: 168
+  crypto:
+    label: "Crypto"
+    description: "Bitcoin, Ethereum, ETF flows, major regulation, institutional moves, protocol upgrades, and major exploits."
+    focus_prompt: "Prioritize Bitcoin/Ethereum market drivers, institutional/ETF flows, major regulatory moves, protocol upgrades, and large security exploits. Strictly reject memecoin shills, price-prediction spam, and sponsored fluff."
 
 sources:
+  # --- World News ---
+  - name: "BBC World News"
+    category: "world"
+    kind: "rss"
+    url: "https://feeds.bbci.co.uk/news/world/rss.xml"
+    max_items: 20
+    enabled: true
+
+  - name: "WSJ World News"
+    category: "world"
+    kind: "rss"
+    url: "https://feeds.content.dowjones.io/public/rss/RSSWorldNews"
+    max_items: 20
+    enabled: true
+
+  - name: "NYT World"
+    category: "world"
+    kind: "rss"
+    url: "https://rss.nytimes.com/services/xml/rss/nyt/World.xml"
+    max_items: 20
+    enabled: true
+
+  - name: "DW World"
+    category: "world"
+    kind: "rss"
+    url: "https://rss.dw.com/xml/rss-en-world"
+    max_items: 15
+    enabled: true
+
+  - name: "NPR World"
+    category: "world"
+    kind: "rss"
+    url: "https://feeds.npr.org/1004/rss.xml"
+    max_items: 15
+    enabled: true
+
+  - name: "Al Jazeera"
+    category: "world"
+    kind: "rss"
+    url: "https://www.aljazeera.com/xml/rss/all.xml"
+    max_items: 15
+    enabled: true
+
+  - name: "France 24"
+    category: "world"
+    kind: "rss"
+    url: "https://www.france24.com/en/rss"
+    max_items: 15
+    enabled: true
+
   # --- Markets & Stocks ---
   - name: "Bloomberg Markets"
     category: "investment"
@@ -168,78 +217,6 @@ sources:
     max_items: 10
     enabled: true
 
-  # --- Crypto ---
-  - name: "The Block"
-    category: "crypto"
-    kind: "rss"
-    url: "https://www.theblock.co/rss.xml"
-    max_items: 15
-    enabled: true
-
-  - name: "Decrypt"
-    category: "crypto"
-    kind: "rss"
-    url: "https://decrypt.co/feed"
-    max_items: 15
-    enabled: true
-
-  - name: "Bitcoin Magazine"
-    category: "crypto"
-    kind: "rss"
-    url: "https://bitcoinmagazine.com/.rss/full/"
-    max_items: 12
-    enabled: true
-
-  - name: "CoinTelegraph"
-    category: "crypto"
-    kind: "rss"
-    url: "https://cointelegraph.com/rss"
-    max_items: 15
-    enabled: true
-
-  # --- Road & Gravel Bikes ---
-  - name: "Rennrad-News.de"
-    category: "bikes"
-    kind: "rss"
-    url: "https://www.rennrad-news.de/news/feed/"
-    max_items: 15
-    enabled: true
-
-  - name: "GRAN FONDO Cycling"
-    category: "bikes"
-    kind: "rss"
-    url: "https://granfondo-cycling.com/feed/"
-    max_items: 12
-    enabled: true
-
-  - name: "Gravel Cyclist"
-    category: "bikes"
-    kind: "rss"
-    url: "https://gravelcyclist.com/feed/"
-    max_items: 12
-    enabled: true
-
-  - name: "Road.cc"
-    category: "bikes"
-    kind: "rss"
-    url: "https://road.cc/rss"
-    max_items: 15
-    enabled: true
-
-  - name: "Bikepacking.com"
-    category: "bikes"
-    kind: "rss"
-    url: "https://bikepacking.com/feed/"
-    max_items: 10
-    enabled: true
-
-  - name: "Cyclingnews"
-    category: "bikes"
-    kind: "rss"
-    url: "https://www.cyclingnews.com/feeds.xml"
-    max_items: 12
-    enabled: true
-
   # --- Hetzner ---
   - name: "Hetzner Status"
     category: "hetzner"
@@ -274,4 +251,33 @@ sources:
     kind: "rss"
     url: "https://github.com/hetznercloud/hcloud-go/releases.atom"
     max_items: 8
+    enabled: true
+
+  # --- Crypto ---
+  - name: "The Block"
+    category: "crypto"
+    kind: "rss"
+    url: "https://www.theblock.co/rss.xml"
+    max_items: 15
+    enabled: true
+
+  - name: "Decrypt"
+    category: "crypto"
+    kind: "rss"
+    url: "https://decrypt.co/feed"
+    max_items: 15
+    enabled: true
+
+  - name: "Bitcoin Magazine"
+    category: "crypto"
+    kind: "rss"
+    url: "https://bitcoinmagazine.com/.rss/full/"
+    max_items: 12
+    enabled: true
+
+  - name: "CoinTelegraph"
+    category: "crypto"
+    kind: "rss"
+    url: "https://cointelegraph.com/rss"
+    max_items: 15
     enabled: true

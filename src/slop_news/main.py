@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from slop_news.config import CategoryConfig, Settings, load_sources_manifest
 from slop_news.db import Database
-from slop_news.markets import DEFAULT_ASSETS, fetch_market_snapshots
+from slop_news.markets import DEFAULT_ASSETS, fetch_market_snapshots, fetch_sp500_heatmap
 from slop_news.pipeline import BriefingPipeline
 
 logging.basicConfig(
@@ -183,6 +183,7 @@ def create_app(
         digests = await db.list_digests(limit=30)
         digest = await db.get_digest(digest_id)
         markets = await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS])
+        sp500_heatmap = await db.get_sp500_heatmap()
         categories = _category_order()
 
         grouped_items: dict[str, list[dict[str, Any]]] = {}
@@ -191,8 +192,7 @@ def create_app(
             for item in digest["items"]:
                 cat = item["category"]
                 category_counts[cat] = category_counts.get(cat, 0) + 1
-                if category == "all" or cat == category:
-                    grouped_items.setdefault(cat, []).append(item)
+                grouped_items.setdefault(cat, []).append(item)
 
         return templates.TemplateResponse(
             request=request,
@@ -204,6 +204,7 @@ def create_app(
                 "digest": digest,
                 "digests": digests,
                 "markets": markets,
+                "sp500_heatmap": sp500_heatmap,
                 "categories": categories,
                 "categories_map": manifest.categories,
                 "selected_category": category,
@@ -233,8 +234,12 @@ def create_app(
 
     @app.post("/markets/refresh")
     async def refresh_markets_web() -> RedirectResponse:
-        snaps = await fetch_market_snapshots()
+        snaps, heatmap = await asyncio.gather(
+            fetch_market_snapshots(),
+            fetch_sp500_heatmap(),
+        )
         await db.save_market_snapshots(snaps)
+        await db.save_sp500_heatmap(heatmap)
         return RedirectResponse(url="/admin", status_code=303)
 
     @app.get("/sources", response_class=HTMLResponse)
@@ -366,11 +371,23 @@ def create_app(
     async def api_markets() -> list[dict[str, Any]]:
         return await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS])
 
+    @app.get("/api/markets/sp500")
+    async def api_markets_sp500() -> dict[str, Any]:
+        heatmap = await db.get_sp500_heatmap()
+        return heatmap or {"fetched_at": None, "count": 0, "items": []}
+
     @app.post("/api/markets/refresh")
-    async def api_refresh_markets() -> list[dict[str, Any]]:
-        snaps = await fetch_market_snapshots()
+    async def api_refresh_markets() -> dict[str, Any]:
+        snaps, heatmap = await asyncio.gather(
+            fetch_market_snapshots(),
+            fetch_sp500_heatmap(),
+        )
         await db.save_market_snapshots(snaps)
-        return await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS])
+        await db.save_sp500_heatmap(heatmap)
+        return {
+            "markets": await db.list_market_snapshots([a.symbol for a in DEFAULT_ASSETS]),
+            "sp500_count": len(heatmap.get("items", [])),
+        }
 
     return app
 

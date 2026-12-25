@@ -30,7 +30,15 @@
 <body class="min-h-full bg-paper text-ink dark:bg-stone-950 dark:text-stone-100 font-sans antialiased">
   <header class="border-b border-stone-200 dark:border-stone-800 bg-white/80 dark:bg-stone-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-6">
+      <div class="flex items-center gap-4 sm:gap-6">
+        <a
+          href="https://slopgranate.de"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-white transition"
+          title="Back to slopgranate.de"
+        >
+          <span aria-hidden="true">←</span>
+          <span>slopgranate.de</span>
+        </a>
         <a href="{{ '/admin' if is_admin else '/' }}" class="flex items-baseline gap-2 group">
           <span class="font-serif text-2xl font-bold tracking-tight">Slop News</span>
           <span class="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">

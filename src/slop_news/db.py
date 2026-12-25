@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE TABLE IF NOT EXISTS market_snapshots (
     symbol TEXT PRIMARY KEY,
     label TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
     unit TEXT NOT NULL,
     decimals INTEGER NOT NULL DEFAULT 2,
     is_currency INTEGER NOT NULL DEFAULT 1,
@@ -97,6 +98,13 @@ CREATE TABLE IF NOT EXISTS market_snapshots (
     change_30d_pct REAL NOT NULL DEFAULT 0.0,
     dates_json TEXT NOT NULL DEFAULT '[]',
     closes_json TEXT NOT NULL DEFAULT '[]',
+    series_json TEXT NOT NULL DEFAULT '{}',
+    fetched_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sp500_heatmap (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    payload_json TEXT NOT NULL DEFAULT '{}',
     fetched_at TEXT NOT NULL
 );
 """
@@ -139,6 +147,14 @@ class Database:
             if "usd_to_eur" not in cols:
                 await db.execute(
                     "ALTER TABLE market_snapshots ADD COLUMN usd_to_eur REAL NOT NULL DEFAULT 0.92"
+                )
+            if "category" not in cols:
+                await db.execute(
+                    "ALTER TABLE market_snapshots ADD COLUMN category TEXT NOT NULL DEFAULT ''"
+                )
+            if "series_json" not in cols:
+                await db.execute(
+                    "ALTER TABLE market_snapshots ADD COLUMN series_json TEXT NOT NULL DEFAULT '{}'"
                 )
             await db.commit()
 
@@ -455,11 +471,13 @@ class Database:
                 await db.execute(
                     """
                     INSERT INTO market_snapshots
-                        (symbol, label, unit, decimals, is_currency, usd_to_eur,
-                         price, change_1d_pct, change_30d_pct, dates_json, closes_json, fetched_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (symbol, label, category, unit, decimals, is_currency, usd_to_eur,
+                         price, change_1d_pct, change_30d_pct, dates_json, closes_json,
+                         series_json, fetched_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(symbol) DO UPDATE SET
                         label = excluded.label,
+                        category = excluded.category,
                         unit = excluded.unit,
                         decimals = excluded.decimals,
                         is_currency = excluded.is_currency,
@@ -469,11 +487,13 @@ class Database:
                         change_30d_pct = excluded.change_30d_pct,
                         dates_json = excluded.dates_json,
                         closes_json = excluded.closes_json,
+                        series_json = excluded.series_json,
                         fetched_at = excluded.fetched_at
                     """,
                     (
                         snap["symbol"],
                         snap["label"],
+                        snap.get("category", ""),
                         snap["unit"],
                         int(snap.get("decimals", 2)),
                         int(bool(snap.get("is_currency", True))),
@@ -483,6 +503,7 @@ class Database:
                         float(snap.get("change_30d_pct", 0.0)),
                         json.dumps(snap.get("dates", [])),
                         json.dumps(snap.get("closes", [])),
+                        json.dumps(snap.get("series", {})),
                         snap.get("fetched_at") or utc_now_iso(),
                     ),
                 )
@@ -499,8 +520,49 @@ class Database:
             d["is_currency"] = bool(d.get("is_currency", 1))
             d["dates"] = json.loads(d.pop("dates_json") or "[]")
             d["closes"] = json.loads(d.pop("closes_json") or "[]")
+            series = json.loads(d.pop("series_json") or "{}")
+            if not series and d["closes"]:
+                series = {
+                    "1m": {
+                        "labels": d["dates"],
+                        "closes": d["closes"],
+                        "change_pct": d.get("change_30d_pct", 0.0),
+                    }
+                }
+            d["series"] = series
             items.append(d)
         if symbol_order:
             order_map = {sym: idx for idx, sym in enumerate(symbol_order)}
             items.sort(key=lambda x: order_map.get(x["symbol"], 999))
         return items
+
+    async def save_sp500_heatmap(self, payload: dict[str, Any]) -> None:
+        if not payload or not payload.get("items"):
+            return
+        fetched_at = payload.get("fetched_at") or utc_now_iso()
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                """
+                INSERT INTO sp500_heatmap (id, payload_json, fetched_at)
+                VALUES (1, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    payload_json = excluded.payload_json,
+                    fetched_at = excluded.fetched_at
+                """,
+                (json.dumps(payload, ensure_ascii=False), fetched_at),
+            )
+            await db.commit()
+
+    async def get_sp500_heatmap(self) -> dict[str, Any] | None:
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            row = await (
+                await db.execute("SELECT payload_json, fetched_at FROM sp500_heatmap WHERE id = 1")
+            ).fetchone()
+        if not row:
+            return None
+        data = json.loads(row["payload_json"] or "{}")
+        if not data.get("items"):
+            return None
+        data.setdefault("fetched_at", row["fetched_at"])
+        return data
